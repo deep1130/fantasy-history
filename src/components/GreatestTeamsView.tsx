@@ -1,9 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
-import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Search, Trophy } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Flame, Search, Skull, Trophy, Zap } from 'lucide-react'
 import type { LeagueHistoryAnalysis, SeasonTeamRecord } from '../historyEngine'
 
-type RankingMode = 'overall' | 'regSeason'
-type TeamFilter = 'all' | 'champions' | 'non-champions'
+type FormulaPreset = 'balanced' | 'regSeason' | 'playoffMonster' | 'juggernaut'
+type TeamFilter = 'all' | 'champions' | 'non-champions' | 'worst'
 type SortKey = 'score' | 'xw' | 'pfGap' | 'vsRest'
 
 interface Props {
@@ -24,14 +24,46 @@ function finishBadge(t: SeasonTeamRecord) {
   return <span className="pill muted">MISSED</span>
 }
 
+function getPresetScore(t: SeasonTeamRecord, preset: FormulaPreset, isWorst: boolean): number {
+  if (isWorst) return t.worstTeamScore
+  switch (preset) {
+    case 'regSeason':
+      return t.regDominanceScore
+    case 'playoffMonster':
+      return t.playoffMonsterScore
+    case 'juggernaut':
+      return t.juggernautScore
+    case 'balanced':
+    default:
+      return t.overallDominanceScore
+  }
+}
+
+function presetLabel(preset: FormulaPreset, isWorst: boolean): string {
+  if (isWorst) return 'SHAME SCORE'
+  switch (preset) {
+    case 'regSeason':
+      return 'REG SCORE'
+    case 'playoffMonster':
+      return 'PO MONSTER'
+    case 'juggernaut':
+      return 'JUGGERNAUT'
+    case 'balanced':
+    default:
+      return 'OVERALL'
+  }
+}
+
 export function GreatestTeamsView({ analysis }: Props) {
-  const [mode, setMode] = useState<RankingMode>('overall')
+  const [preset, setPreset] = useState<FormulaPreset>('balanced')
   const [filter, setFilter] = useState<TeamFilter>('all')
   const [sortBy, setSortBy] = useState<SortKey>('score')
   const [seasonFilter, setSeasonFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+
+  const isWorst = filter === 'worst'
 
   const rows = useMemo(() => {
     let list = [...analysis.allTeams]
@@ -49,44 +81,67 @@ export function GreatestTeamsView({ analysis }: Props) {
     }
 
     list.sort((a, b) => {
+      if (isWorst) {
+        if (sortBy === 'xw') return a.expectedWinPct - b.expectedWinPct
+        if (sortBy === 'pfGap') return a.ppgGapVsNext - b.ppgGapVsNext
+        if (sortBy === 'vsRest') return a.pctOverRest - b.pctOverRest
+        return b.worstTeamScore - a.worstTeamScore || a.expectedWinPct - b.expectedWinPct
+      }
       if (sortBy === 'xw') return b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor
       if (sortBy === 'pfGap') return b.ppgGapVsNext - a.ppgGapVsNext || b.pfGapVsNext - a.pfGapVsNext
       if (sortBy === 'vsRest') return b.pctOverRest - a.pctOverRest
-      if (mode === 'regSeason') {
-        return b.regDominanceScore - a.regDominanceScore || b.expectedWinPct - a.expectedWinPct
-      }
-      return b.overallDominanceScore - a.overallDominanceScore || b.regDominanceScore - a.regDominanceScore
+      return (
+        getPresetScore(b, preset, false) - getPresetScore(a, preset, false) ||
+        b.regDominanceScore - a.regDominanceScore
+      )
     })
     return list
-  }, [analysis.allTeams, mode, filter, sortBy, seasonFilter, search])
+  }, [analysis.allTeams, preset, filter, isWorst, sortBy, seasonFilter, search])
 
   const visibleRows =
     showAll || search.trim() || seasonFilter !== 'all' || filter === 'champions'
       ? rows
       : rows.slice(0, 20)
 
-  const selectMode = (next: RankingMode) => {
-    setMode(next)
+  const selectPreset = (next: FormulaPreset) => {
+    setPreset(next)
+    if (filter === 'worst') setFilter('all')
     setSortBy('score')
   }
+
+  const colLabel = presetLabel(preset, isWorst)
 
   return (
     <div className="panel-stack">
       <div className="subtoolbar">
-        <div className="pill-group" role="group" aria-label="Scoring mode">
+        <div className="pill-group" role="group" aria-label="Formula preset">
           <button
             type="button"
-            className={mode === 'overall' ? 'active' : ''}
-            onClick={() => selectMode('overall')}
+            className={!isWorst && preset === 'balanced' ? 'active' : ''}
+            onClick={() => selectPreset('balanced')}
           >
-            <Trophy size={12} /> Overall (Reg + Playoffs)
+            <Trophy size={11} /> Balanced
           </button>
           <button
             type="button"
-            className={mode === 'regSeason' ? 'active' : ''}
-            onClick={() => selectMode('regSeason')}
+            className={!isWorst && preset === 'regSeason' ? 'active' : ''}
+            onClick={() => selectPreset('regSeason')}
           >
-            Regular Season Only
+            Reg Season
+          </button>
+          <button
+            type="button"
+            className={!isWorst && preset === 'playoffMonster' ? 'active' : ''}
+            onClick={() => selectPreset('playoffMonster')}
+          >
+            <Flame size={11} /> Playoff Monster
+          </button>
+          <button
+            type="button"
+            className={!isWorst && preset === 'juggernaut' ? 'active' : ''}
+            onClick={() => selectPreset('juggernaut')}
+          >
+            <Zap size={11} /> Juggernaut
           </button>
         </div>
 
@@ -94,23 +149,30 @@ export function GreatestTeamsView({ analysis }: Props) {
           <button
             type="button"
             className={filter === 'all' ? 'active' : ''}
-            onClick={() => setFilter('all')}
+            onClick={() => { setFilter('all'); setSortBy('score') }}
           >
             All ({analysis.allTeams.length})
           </button>
           <button
             type="button"
             className={filter === 'champions' ? 'active' : ''}
-            onClick={() => setFilter('champions')}
+            onClick={() => { setFilter('champions'); setSortBy('score') }}
           >
-            Champions Only
+            Champions
           </button>
           <button
             type="button"
             className={filter === 'non-champions' ? 'active' : ''}
-            onClick={() => setFilter('non-champions')}
+            onClick={() => { setFilter('non-champions'); setSortBy('score') }}
           >
-            Best Non-Champs
+            Non-Champs
+          </button>
+          <button
+            type="button"
+            className={`danger ${filter === 'worst' ? 'active' : ''}`}
+            onClick={() => { setFilter('worst'); setSortBy('score') }}
+          >
+            <Skull size={11} /> Worst Ever
           </button>
         </div>
 
@@ -141,7 +203,7 @@ export function GreatestTeamsView({ analysis }: Props) {
         </div>
       </div>
 
-      {/* Mobile Sort Bar (matching fantasy-expected-wins) */}
+      {/* Mobile Sort Bar */}
       <div className="mobile-only mobile-sort-bar">
         <span className="mobile-sort-lbl">SORT BY</span>
         <select
@@ -150,9 +212,7 @@ export function GreatestTeamsView({ analysis }: Props) {
           onChange={(e) => setSortBy(e.target.value as SortKey)}
           aria-label="Sort teams"
         >
-          <option value="score">
-            {mode === 'overall' ? 'Overall Dominance (/100)' : 'Regular Season Score (/100)'}
-          </option>
+          <option value="score">{colLabel} (/100)</option>
           <option value="xw">Expected Win % (xW%)</option>
           <option value="pfGap">PF Gap vs #2 (PPG)</option>
           <option value="vsRest">PF % vs Rest of League</option>
@@ -167,7 +227,7 @@ export function GreatestTeamsView({ analysis }: Props) {
               <th>#</th>
               <th>FRANCHISE &amp; SEASON</th>
               <th className="num sortable" onClick={() => setSortBy('score')}>
-                {mode === 'overall' ? 'OVERALL' : 'REG SCORE'} <ArrowUpDown size={10} />
+                {colLabel} <ArrowUpDown size={10} />
               </th>
               <th className="num">RECORD</th>
               <th className="num sortable" onClick={() => setSortBy('xw')}>
@@ -186,15 +246,18 @@ export function GreatestTeamsView({ analysis }: Props) {
             {visibleRows.map((t, idx) => {
               const rowKey = `${t.season}-${t.rosterId}`
               const isOpen = expandedKey === rowKey
-              const primaryScore = mode === 'overall' ? t.overallDominanceScore : t.regDominanceScore
+              const primaryScore = getPresetScore(t, preset, isWorst)
+              const scoreClass = isWorst
+                ? primaryScore >= 60 ? 'bad' : ''
+                : primaryScore >= 70 ? 'elite' : primaryScore >= 55 ? 'great' : ''
               return (
                 <Fragment key={rowKey}>
                   <tr
-                    className={`clickable-row ${t.isChampion ? 'is-champ-row' : ''} ${isOpen ? 'expanded' : ''}`}
+                    className={`clickable-row ${!isWorst && t.isChampion ? 'is-champ-row' : ''} ${isOpen ? 'expanded' : ''}`}
                     onClick={() => setExpandedKey(isOpen ? null : rowKey)}
                   >
                     <td className="rank-cell">
-                      <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>
+                      <span className={`rank-num ${isWorst ? (idx < 3 ? 'neg' : '') : idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>
                         {idx + 1}
                       </span>
                     </td>
@@ -219,14 +282,18 @@ export function GreatestTeamsView({ analysis }: Props) {
                     </td>
                     <td className="num">
                       <div className="score-stack">
-                        <strong className={`score-badge ${primaryScore >= 70 ? 'elite' : primaryScore >= 55 ? 'great' : ''}`}>
+                        <strong className={`score-badge ${scoreClass}`}>
                           {fmt(primaryScore, 1)}
                         </strong>
-                        {t.isPendingPlayoffs && mode === 'overall' && t.projectedOverallIfChamp != null ? (
+                        {!isWorst && t.isPendingPlayoffs && preset === 'balanced' && t.projectedOverallIfChamp != null ? (
                           <span className="sub-note accent">If Champ ~{fmt(t.projectedOverallIfChamp, 0)}</span>
                         ) : (
                           <span className="sub-note">
-                            {mode === 'overall' ? `Reg ${fmt(t.regDominanceScore, 1)}` : `Ovr ${fmt(t.overallDominanceScore, 1)}`}
+                            {isWorst
+                              ? `xW ${fmt(t.expectedWinPct * 100, 1)}%`
+                              : preset === 'regSeason'
+                                ? `Bal ${fmt(t.overallDominanceScore, 1)}`
+                                : `Reg ${fmt(t.regDominanceScore, 1)}`}
                           </span>
                         )}
                       </div>
@@ -270,11 +337,12 @@ export function GreatestTeamsView({ analysis }: Props) {
                       <td colSpan={8}>
                         <div className="detail-grid">
                           <div>
-                            <span className="detail-lbl">SEASON PROFILE</span>
+                            <span className="detail-lbl">CONSISTENCY &amp; PROFILE</span>
                             <p>
-                              <strong>{fmt(t.pointsFor, 1)} PF</strong> ({fmt(t.ppg, 2)} PPG) ·{' '}
-                              Expected W-L: <strong>{fmt(t.expectedWins, 1)}–{fmt(t.expectedLosses, 1)}</strong> ·{' '}
-                              Schedule Luck:{' '}
+                              <strong>{fmt(t.pointsFor, 1)} PF</strong> ({fmt(t.ppg, 2)} ± {fmt(t.scoreStdDev, 1)}/wk) ·{' '}
+                              Floor/Ceiling: <strong>{fmt(t.lowestWeek, 1)}–{fmt(t.highestWeek, 1)}</strong> ·{' '}
+                              Top-3 Wks: <strong>{t.top3Weeks}/{t.regWeeksPlayed}</strong> ·{' '}
+                              Luck:{' '}
                               <strong className={t.luckDelta >= 0 ? 'pos' : 'neg'}>
                                 {fmtSigned(t.luckDelta, 1)}W
                               </strong>
@@ -308,21 +376,21 @@ export function GreatestTeamsView({ analysis }: Props) {
         </table>
       </div>
 
-      {/* Mobile Cards (matching fantasy-expected-wins) */}
+      {/* Mobile Cards */}
       <div className="mobile-only mobile-card-list">
         {visibleRows.map((t, idx) => {
           const rowKey = `${t.season}-${t.rosterId}`
           const isOpen = expandedKey === rowKey
-          const primaryScore = mode === 'overall' ? t.overallDominanceScore : t.regDominanceScore
+          const primaryScore = getPresetScore(t, preset, isWorst)
           return (
             <div
               key={rowKey}
-              className={`m-card ${t.isChampion ? 'is-champ' : ''}`}
+              className={`m-card ${!isWorst && t.isChampion ? 'is-champ' : ''}`}
               onClick={() => setExpandedKey(isOpen ? null : rowKey)}
             >
               <div className="m-card-top">
                 <div className="m-card-identity">
-                  <span className={`m-card-rank ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
+                  <span className={`m-card-rank ${isWorst ? (idx < 3 ? 'neg' : '') : idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
                   {t.avatarUrl ? (
                     <img src={t.avatarUrl} alt="" className="avatar" />
                   ) : (
@@ -352,20 +420,18 @@ export function GreatestTeamsView({ analysis }: Props) {
                   </span>
                 )}
                 <span className="m-record-chip">
-                  <span className="m-chip-lbl">{t.nTeams}T</span>
+                  <span className="m-chip-lbl">±{fmt(t.scoreStdDev, 0)}/wk</span>
                 </span>
               </div>
 
               <div className="m-card-metrics-grid">
-                <div className="m-metric-cell highlight">
-                  <span className="m-metric-label">{mode === 'overall' ? 'OVERALL' : 'REG SCORE'}</span>
-                  <strong className="m-metric-val accent">{fmt(primaryScore, 1)}</strong>
+                <div className={`m-metric-cell highlight ${isWorst ? 'danger' : ''}`}>
+                  <span className="m-metric-label">{colLabel}</span>
+                  <strong className={`m-metric-val ${isWorst ? 'neg' : 'accent'}`}>{fmt(primaryScore, 1)}</strong>
                   <span className="m-metric-sub">
-                    {t.isPendingPlayoffs && t.projectedOverallIfChamp != null
+                    {!isWorst && t.isPendingPlayoffs && t.projectedOverallIfChamp != null
                       ? `If Champ ~${fmt(t.projectedOverallIfChamp, 0)}`
-                      : mode === 'overall'
-                        ? `Reg ${fmt(t.regDominanceScore, 1)}`
-                        : `Ovr ${fmt(t.overallDominanceScore, 1)}`}
+                      : `Floor ${fmt(t.lowestWeek, 0)}`}
                   </span>
                 </div>
                 <div className="m-metric-cell">
@@ -395,9 +461,9 @@ export function GreatestTeamsView({ analysis }: Props) {
                   <span className="m-metric-sub">{fmtSigned(t.pfOverRest, 0)} pts</span>
                 </div>
                 <div className="m-metric-cell">
-                  <span className="m-metric-label">POINTS FOR</span>
-                  <strong className="m-metric-val">{fmt(t.pointsFor, 0)}</strong>
-                  <span className="m-metric-sub">#{t.pfRank} · {fmt(t.ppg, 1)}/wk</span>
+                  <span className="m-metric-label">TOP-3 WKS</span>
+                  <strong className="m-metric-val">{t.top3Weeks}/{t.regWeeksPlayed}</strong>
+                  <span className="m-metric-sub">{fmt(t.ppg, 1)} PPG</span>
                 </div>
               </div>
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowUpDown, Crown } from 'lucide-react'
 import type { LeagueHistoryAnalysis } from '../historyEngine'
 
-type CareerSort = 'titles' | 'xwPct' | 'winPct' | 'ppg' | 'peak' | 'luck'
+type CareerSort = 'titles' | 'xwPct' | 'winPct' | 'ppg' | 'clutch' | 'peak' | 'luck'
 
 interface Props {
   analysis: LeagueHistoryAnalysis
@@ -26,6 +26,8 @@ export function CareerLeaderboardView({ analysis }: Props) {
           return b.winPct - a.winPct || b.totalWins - a.totalWins
         case 'ppg':
           return b.careerPpg - a.careerPpg
+        case 'clutch':
+          return (b.playoffClutchDelta ?? -999) - (a.playoffClutchDelta ?? -999)
         case 'peak':
           return b.bestTeam.overallDominanceScore - a.bestTeam.overallDominanceScore
         case 'luck':
@@ -51,22 +53,22 @@ export function CareerLeaderboardView({ analysis }: Props) {
               <th>#</th>
               <th>OWNER</th>
               <th className="num sortable" onClick={() => setSortBy('titles')}>
-                TITLES / FINALS <ArrowUpDown size={11} />
+                TITLES / FINALS <ArrowUpDown size={10} />
               </th>
               <th className="num sortable" onClick={() => setSortBy('winPct')}>
-                CAREER W-L <ArrowUpDown size={11} />
+                CAREER W-L <ArrowUpDown size={10} />
               </th>
               <th className="num sortable" onClick={() => setSortBy('xwPct')}>
-                CAREER xW% <ArrowUpDown size={11} />
+                CAREER xW% <ArrowUpDown size={10} />
               </th>
-              <th className="num sortable" onClick={() => setSortBy('luck')}>
-                CAREER LUCK <ArrowUpDown size={11} />
+              <th className="num sortable" onClick={() => setSortBy('clutch')}>
+                PLAYOFF CLUTCH <ArrowUpDown size={10} />
               </th>
               <th className="num sortable" onClick={() => setSortBy('ppg')}>
-                CAREER PPG <ArrowUpDown size={11} />
+                CAREER PPG <ArrowUpDown size={10} />
               </th>
               <th className="sortable" onClick={() => setSortBy('peak')}>
-                PEAK SEASON <ArrowUpDown size={11} />
+                PEAK SEASON <ArrowUpDown size={10} />
               </th>
             </tr>
           </thead>
@@ -107,16 +109,27 @@ export function CareerLeaderboardView({ analysis }: Props) {
                     {c.totalWins}–{c.totalLosses}
                     {c.totalTies > 0 ? `–${c.totalTies}` : ''}
                   </strong>
-                  <span className="sub-note">{fmt(c.winPct * 100, 1)}%</span>
+                  <span className="sub-note">
+                    {fmt(c.winPct * 100, 1)}% · Luck {fmtSigned(c.totalLuckDelta, 1)}W
+                  </span>
                 </td>
                 <td className="num mono">
                   <strong>{fmt(c.expectedWinPct * 100, 1)}%</strong>
                   <span className="sub-note">{fmt(c.totalExpectedWins, 1)} xW</span>
                 </td>
                 <td className="num mono">
-                  <strong className={c.totalLuckDelta >= 1 ? 'pos' : c.totalLuckDelta <= -1 ? 'neg' : ''}>
-                    {fmtSigned(c.totalLuckDelta, 1)}W
-                  </strong>
+                  {c.playoffPpg != null && c.playoffClutchDelta != null ? (
+                    <>
+                      <strong className={c.playoffClutchDelta >= 3 ? 'pos' : c.playoffClutchDelta <= -3 ? 'neg' : ''}>
+                        {fmtSigned(c.playoffClutchDelta, 1)} PPG
+                      </strong>
+                      <span className="sub-note">
+                        {c.playoffWins}-{c.playoffLosses} PO · {fmt(c.playoffPpg, 1)}/g
+                      </span>
+                    </>
+                  ) : (
+                    <span className="muted-text">No PO games</span>
+                  )}
                 </td>
                 <td className="num mono">
                   <strong>{fmt(c.careerPpg, 1)}</strong>
@@ -166,12 +179,24 @@ export function CareerLeaderboardView({ analysis }: Props) {
               <div className="m-metric-cell">
                 <span className="m-metric-label">CAREER W-L</span>
                 <strong className="m-metric-val">{c.totalWins}-{c.totalLosses}</strong>
-                <span className="m-metric-sub">{fmt(c.winPct * 100, 1)}%</span>
+                <span className="m-metric-sub">Luck {fmtSigned(c.totalLuckDelta, 1)}W</span>
               </div>
               <div className="m-metric-cell">
-                <span className="m-metric-label">CAREER PPG</span>
-                <strong className="m-metric-val">{fmt(c.careerPpg, 1)}</strong>
-                <span className="m-metric-sub">Luck {fmtSigned(c.totalLuckDelta, 1)}W</span>
+                <span className="m-metric-label">PO CLUTCH</span>
+                <strong
+                  className={`m-metric-val ${
+                    c.playoffClutchDelta != null && c.playoffClutchDelta >= 3
+                      ? 'pos'
+                      : c.playoffClutchDelta != null && c.playoffClutchDelta <= -3
+                        ? 'neg'
+                        : ''
+                  }`}
+                >
+                  {c.playoffClutchDelta != null ? `${fmtSigned(c.playoffClutchDelta, 1)}` : '--'}
+                </strong>
+                <span className="m-metric-sub">
+                  {c.playoffPpg != null ? `${c.playoffWins}-${c.playoffLosses} PO` : 'No PO'}
+                </span>
               </div>
             </div>
           </div>

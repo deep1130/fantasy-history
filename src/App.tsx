@@ -8,10 +8,12 @@ import {
   History,
   RefreshCw,
   Share2,
+  Swords,
   Trophy,
   Users,
 } from 'lucide-react'
 import { analyzeLeagueHistory, type LeagueHistoryAnalysis } from './historyEngine'
+import { computeRivalries } from './rivalriesEngine'
 import {
   fetchUserLeagues,
   loadLeagueHistory,
@@ -21,11 +23,12 @@ import {
 import { GreatestTeamsView } from './components/GreatestTeamsView'
 import { ChampionsTimelineView } from './components/ChampionsTimelineView'
 import { CareerLeaderboardView } from './components/CareerLeaderboardView'
+import { RivalriesView } from './components/RivalriesView'
 import { LeagueRecordsView } from './components/LeagueRecordsView'
 import { MethodologySection } from './components/MethodologySection'
 import './App.css'
 
-type View = 'greatest' | 'champions' | 'careers' | 'records'
+type View = 'greatest' | 'champions' | 'careers' | 'rivalries' | 'records'
 
 interface RecentLeague {
   id: string
@@ -69,7 +72,7 @@ function getInitialQuery(): { league: string; view: View } {
   const params = new URLSearchParams(window.location.search)
   const league = (params.get('league') || params.get('user') || '').trim()
   const rawView = (params.get('view') || '').trim()
-  const view: View = ['greatest', 'champions', 'careers', 'records'].includes(rawView)
+  const view: View = ['greatest', 'champions', 'careers', 'rivalries', 'records'].includes(rawView)
     ? (rawView as View)
     : 'greatest'
   return { league, view }
@@ -92,6 +95,11 @@ export default function App() {
   const analysis: LeagueHistoryAnalysis | null = useMemo(() => {
     if (!rawHistory) return null
     return analyzeLeagueHistory(rawHistory)
+  }, [rawHistory])
+
+  const rivalries = useMemo(() => {
+    if (!rawHistory) return []
+    return computeRivalries(rawHistory)
   }, [rawHistory])
 
   const changeView = (next: View) => {
@@ -459,6 +467,7 @@ export default function App() {
               {view === 'greatest' && 'ALL-TIME TEAM RANKINGS'}
               {view === 'champions' && 'YEAR-BY-YEAR CHAMPIONS WALL'}
               {view === 'careers' && 'FRANCHISE OWNER CAREERS'}
+              {view === 'rivalries' && 'HEAD-TO-HEAD ALL-TIME LEDGER'}
               {view === 'records' && 'HALL OF FAME & INFAMY'}
               <span>·</span> {analysis ? `${analysis.seasonSpan}` : 'FANTASY HISTORY'}
             </p>
@@ -466,6 +475,7 @@ export default function App() {
               {view === 'greatest' && 'Greatest Teams in League History'}
               {view === 'champions' && 'Championship Timeline'}
               {view === 'careers' && 'All-Time Owner Leaderboard'}
+              {view === 'rivalries' && 'All-Time Head-to-Head Rivalries'}
               {view === 'records' && 'All-Time League Records'}
             </h2>
           </div>
@@ -497,6 +507,14 @@ export default function App() {
             </button>
             <button
               type="button"
+              className={view === 'rivalries' ? 'selected' : ''}
+              onClick={() => changeView('rivalries')}
+            >
+              <Swords size={12} />
+              <span>Rivalries</span>
+            </button>
+            <button
+              type="button"
               className={view === 'records' ? 'selected' : ''}
               onClick={() => changeView('records')}
             >
@@ -523,6 +541,7 @@ export default function App() {
             {view === 'greatest' && <GreatestTeamsView analysis={analysis} />}
             {view === 'champions' && <ChampionsTimelineView analysis={analysis} />}
             {view === 'careers' && <CareerLeaderboardView analysis={analysis} />}
+            {view === 'rivalries' && <RivalriesView profiles={rivalries} />}
             {view === 'records' && <LeagueRecordsView analysis={analysis} />}
 
             <div className="board-footer">

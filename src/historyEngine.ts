@@ -44,6 +44,10 @@ export interface SeasonTeamRecord {
   pointsFor: number
   pointsAgainst: number
   ppg: number
+  scoreStdDev: number
+  lowestWeek: number
+  highestWeek: number
+  top3Weeks: number
   pfRank: number
   xwRank: number
   pfGapVsNext: number // + for #1 vs #2, - for others vs #1
@@ -60,9 +64,12 @@ export interface SeasonTeamRecord {
   playoffPpg: number | null
   playoffAvgMov: number | null
 
-  // Scores (/100)
+  // Formula Preset Scores (/100)
   regDominanceScore: number // 0..100 pure regular season (xW + Field Separation + Gap vs #2)
-  overallDominanceScore: number // 0..100 (80% Reg + 20% "Just Win" Playoffs)
+  overallDominanceScore: number // 0..100 Balanced (80% Reg + 20% "Just Win" Playoffs)
+  playoffMonsterScore: number // 0..100 Playoff Monster (60% Reg + 40% Playoffs PPG & MOV)
+  juggernautScore: number // 0..100 Pure Scoring Juggernaut (45% Field + 35% PPG Gap + 20% xW%)
+  worstTeamScore: number // 0..100 Hall of Shame (higher = worse season)
   projectedOverallIfChamp: number | null // for in-progress season
 }
 
@@ -101,6 +108,10 @@ export interface OwnerCareerSummary {
   totalLuckDelta: number
   totalPointsFor: number
   careerPpg: number
+  playoffWins: number
+  playoffLosses: number
+  playoffPpg: number | null
+  playoffClutchDelta: number | null // playoffPpg - careerPpg
   avgRegScore: number
   bestTeam: SeasonTeamRecord
   teams: SeasonTeamRecord[]
@@ -189,6 +200,8 @@ function analyzeSeason(
       medL: number
       xWins: number
       xGames: number
+      weeklyPts: number[]
+      top3Weeks: number
       poGames: PlayoffGameLog[]
       poFinish: number | null
     }
@@ -216,6 +229,8 @@ function analyzeSeason(
       medL: 0,
       xWins: 0,
       xGames: 0,
+      weeklyPts: [],
+      top3Weeks: 0,
       poGames: [],
       poFinish: null,
     })
@@ -233,12 +248,15 @@ function analyzeSeason(
     const medCut = Math.floor(n / 2)
     const topCut = sorted[medCut - 1]?.pts ?? 0
     const botCut = sorted[medCut]?.pts ?? 0
+    const top3Cut = sorted[Math.min(2, sorted.length - 1)]?.pts ?? Infinity
 
     for (const item of scored) {
       const acc = accMap.get(item.rosterId)
       if (!acc) continue
       acc.regGames += 1
       acc.pf += item.pts
+      acc.weeklyPts.push(item.pts)
+      if (item.pts >= top3Cut && item.pts > 0) acc.top3Weeks += 1
 
       const opp =
         item.matchupId != null
@@ -418,8 +436,19 @@ function analyzeSeason(
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.points, 0) / titleGames.length : null
     const playoffAvgMov =
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.margin, 0) / titleGames.length : null
+    const poPctOverRest =
+      playoffPpg != null && restAvgPpg > 0 ? (playoffPpg / restAvgPpg - 1) * 100 : 0
 
-    // Regular Season Dominance (/100) — rewards being #1 overall in BOTH xW% and Points For:
+    // Weekly consistency & floor
+    const variance =
+      st.weeklyPts.length > 1
+        ? st.weeklyPts.reduce((sum, p) => sum + (p - st.ppg) ** 2, 0) / st.weeklyPts.length
+        : 0
+    const scoreStdDev = Number(Math.sqrt(variance).toFixed(1))
+    const lowestWeek = st.weeklyPts.length > 0 ? Math.min(...st.weeklyPts) : 0
+    const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
+
+    // 1. Regular Season Dominance (/100) — rewards being #1 overall in BOTH xW% and Points For:
     // xW% (26/80 = 32.5%) + xW% Gap vs #2 (16/80 = 20.0%) + PF% vs Rest (20/80 = 25.0%) + PPG Gap vs #2 (18/80 = 22.5%)
     const xwPart = Math.max(0, Math.min(26, ((st.xwPct - 0.5) / 0.36) * 26))
     const xwGapPart = xwGapVsNext > 0 ? Math.min(16, (xwGapVsNext / 20.1) * 16) : 0
@@ -428,7 +457,7 @@ function analyzeSeason(
     const reg80 = xwPart + xwGapPart + fieldPart + pfGapPart
     const regDominanceScore = Number(((reg80 / 80) * 100).toFixed(1))
 
-    // Playoffs ("Just Win" = 20 pts: 18 for Championship, 5 for 2nd, 2 for 3rd + up to 2 pt MOV tiebreaker)
+    // 2. Balanced Overall (/100) — 80% Reg + 20% "Just Win" Playoffs (18 Title + max 2 MOV tiebreaker)
     const finishPts = st.poFinish === 1 ? 18 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
     const poBonus =
       st.poFinish === 1 && titleGames.length > 0 && playoffAvgMov != null
@@ -436,6 +465,32 @@ function analyzeSeason(
         : 0
     const overallDominanceScore = Number((reg80 + finishPts + poBonus).toFixed(1))
     const projectedOverallIfChamp = isPendingPlayoffs ? Number((reg80 + 19).toFixed(1)) : null
+
+    // 3. Playoff Monster (/100) — 60% Reg + 40% Playoffs (Title 20 / Final 8 / 3rd 3 + PO PPG 10 + PO MOV 10)
+    const pmFinish = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 8 : st.poFinish === 3 ? 3 : 0
+    const pmPerf =
+      titleGames.length > 0 && st.poFinish != null && st.poFinish <= 2 && playoffAvgMov != null
+        ? Math.max(0, Math.min(10, (poPctOverRest / 60) * 10)) +
+          Math.max(0, Math.min(10, (playoffAvgMov / 60) * 10))
+        : titleGames.length > 0 && playoffAvgMov != null
+          ? Math.max(0, Math.min(4, (poPctOverRest / 60) * 4)) +
+            Math.max(0, Math.min(4, (playoffAvgMov / 60) * 4))
+          : 0
+    const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
+
+    // 4. Pure Scoring Juggernaut (/100) — 45% PF% vs Rest + 35% PPG Gap vs #2 + 20% xW%
+    const juggField = Math.max(0, Math.min(45, (pctOverRest / 21) * 45))
+    const juggGap = ppgGapVsNext > 0 ? Math.min(35, (ppgGapVsNext / 11.2) * 35) : 0
+    const juggXw = Math.max(0, Math.min(20, ((st.xwPct - 0.5) / 0.36) * 20))
+    const juggernautScore = Number((juggField + juggGap + juggXw).toFixed(1))
+
+    // 5. Hall of Shame / Worst Team Score (/100) — higher = more historically dreadful
+    const totGames = st.actualWins + st.actualLosses + st.h2hT
+    const actualWinPct = totGames > 0 ? (st.actualWins + 0.5 * st.h2hT) / totGames : 0.5
+    const badXw = Math.max(0, Math.min(40, ((0.5 - st.xwPct) / 0.45) * 40))
+    const badField = Math.max(0, Math.min(40, (-pctOverRest / 35) * 40))
+    const badRec = Math.max(0, Math.min(20, ((0.5 - actualWinPct) / 0.45) * 20))
+    const worstTeamScore = Number((badXw + badField + badRec).toFixed(1))
 
     return {
       season: league.season,
@@ -463,6 +518,10 @@ function analyzeSeason(
       pointsFor: st.pf,
       pointsAgainst: st.pa,
       ppg: st.ppg,
+      scoreStdDev,
+      lowestWeek,
+      highestWeek,
+      top3Weeks: st.top3Weeks,
       pfRank,
       xwRank,
       pfGapVsNext,
@@ -478,6 +537,9 @@ function analyzeSeason(
       playoffAvgMov,
       regDominanceScore,
       overallDominanceScore,
+      playoffMonsterScore,
+      juggernautScore,
+      worstTeamScore,
       projectedOverallIfChamp,
     }
   })
@@ -544,6 +606,17 @@ export function analyzeLeagueHistory(data: LeagueHistoryData): LeagueHistoryAnal
     const totalExpectedGames = list.reduce((s, t) => s + t.expectedWins + t.expectedLosses, 0)
     const totalPointsFor = list.reduce((s, t) => s + t.pointsFor, 0)
     const totalRegWeeks = list.reduce((s, t) => s + t.regWeeksPlayed, 0)
+    const careerPpg = totalRegWeeks > 0 ? totalPointsFor / totalRegWeeks : 0
+
+    const allPoGames = list.flatMap((t) => t.playoffGames)
+    const playoffWins = allPoGames.filter((g) => g.won).length
+    const playoffLosses = allPoGames.filter((g) => !g.won).length
+    const playoffPpg =
+      allPoGames.length > 0
+        ? allPoGames.reduce((s, g) => s + g.points, 0) / allPoGames.length
+        : null
+    const playoffClutchDelta =
+      playoffPpg != null && careerPpg > 0 ? Number((playoffPpg - careerPpg).toFixed(1)) : null
 
     return {
       ownerKey,
@@ -563,7 +636,11 @@ export function analyzeLeagueHistory(data: LeagueHistoryData): LeagueHistoryAnal
       expectedWinPct: totalExpectedGames > 0 ? totalExpectedWins / totalExpectedGames : 0,
       totalLuckDelta: list.reduce((s, t) => s + t.luckDelta, 0),
       totalPointsFor,
-      careerPpg: totalRegWeeks > 0 ? totalPointsFor / totalRegWeeks : 0,
+      careerPpg,
+      playoffWins,
+      playoffLosses,
+      playoffPpg,
+      playoffClutchDelta,
       avgRegScore: list.reduce((s, t) => s + t.regDominanceScore, 0) / list.length,
       bestTeam,
       teams: sortedRecent,

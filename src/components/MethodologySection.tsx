@@ -46,9 +46,10 @@ export function MethodologySection() {
             <span className="method-tag">3. REGULAR SEASON DOMINANCE (/100)</span>
             <h4>Pure 14-Week Body of Work</h4>
             <p>
-              Weighted <strong>31.25% xW%</strong> + <strong>27.5% PF % over Rest of League</strong> +{' '}
-              <strong>25.0% PPG Gap vs #2</strong> + <strong>16.25% xW% Gap vs #2</strong>. Zero schedule luck or playoff
-              variance.
+              Weighted <strong>32.5% xW%</strong> + <strong>20.0% xW% Gap vs #2</strong> +{' '}
+              <strong>25.0% PF % over Rest of League</strong> + <strong>22.5% PPG Gap vs #2</strong>. Teams that finish
+              <strong> #1 in both Points For and Expected Wins</strong> earn full separation credit, with zero schedule
+              luck or playoff variance.
             </p>
           </div>
           <div className="method-card">
@@ -56,8 +57,8 @@ export function MethodologySection() {
             <h4>80% Regular Season + 20% "Just Win" Playoffs</h4>
             <p>
               Combines <strong>80% Regular Season Dominance</strong> with <strong>20 pts for Playoffs</strong>: winning
-              the championship earns <strong>16 pts</strong> (2nd = 5, 3rd = 2), plus up to a <strong>4-pt</strong>{' '}
-              tiebreaker for playoff PPG and average margin of victory.
+              the championship earns <strong>18 pts</strong> (2nd = 5, 3rd = 2), plus up to a <strong>2-pt</strong>{' '}
+              tiebreaker for average playoff margin of victory.
             </p>
           </div>
         </div>

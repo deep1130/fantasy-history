@@ -418,27 +418,24 @@ function analyzeSeason(
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.points, 0) / titleGames.length : null
     const playoffAvgMov =
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.margin, 0) / titleGames.length : null
-    const poPctOverRest =
-      playoffPpg != null && restAvgPpg > 0 ? (playoffPpg / restAvgPpg - 1) * 100 : 0
 
-    // Regular Season Dominance (/100) — exact validated formula:
-    // xW% (25/80 -> 31.25) + PF% vs Rest (22/80 -> 27.5) + PPG Gap vs #2 (20/80 -> 25.0) + xW% Gap vs #2 (13/80 -> 16.25)
-    const xwPart = Math.max(0, Math.min(25, ((st.xwPct - 0.5) / 0.36) * 25))
-    const fieldPart = Math.max(0, Math.min(22, (pctOverRest / 21) * 22))
-    const pfGapPart = ppgGapVsNext > 0 ? Math.min(20, (ppgGapVsNext / 11.2) * 20) : 0
-    const xwGapPart = xwGapVsNext > 0 ? Math.min(13, (xwGapVsNext / 20.1) * 13) : 0
-    const reg80 = xwPart + fieldPart + pfGapPart + xwGapPart
+    // Regular Season Dominance (/100) — rewards being #1 overall in BOTH xW% and Points For:
+    // xW% (26/80 = 32.5%) + xW% Gap vs #2 (16/80 = 20.0%) + PF% vs Rest (20/80 = 25.0%) + PPG Gap vs #2 (18/80 = 22.5%)
+    const xwPart = Math.max(0, Math.min(26, ((st.xwPct - 0.5) / 0.36) * 26))
+    const xwGapPart = xwGapVsNext > 0 ? Math.min(16, (xwGapVsNext / 20.1) * 16) : 0
+    const fieldPart = Math.max(0, Math.min(20, (pctOverRest / 21) * 20))
+    const pfGapPart = ppgGapVsNext > 0 ? Math.min(18, (ppgGapVsNext / 11.2) * 18) : 0
+    const reg80 = xwPart + xwGapPart + fieldPart + pfGapPart
     const regDominanceScore = Number(((reg80 / 80) * 100).toFixed(1))
 
-    // Playoffs ("Just Win" = 20 pts: 16 for Championship, 5 for 2nd, 2 for 3rd + up to 4 pt dominance bonus)
-    const finishPts = st.poFinish === 1 ? 16 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
+    // Playoffs ("Just Win" = 20 pts: 18 for Championship, 5 for 2nd, 2 for 3rd + up to 2 pt MOV tiebreaker)
+    const finishPts = st.poFinish === 1 ? 18 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
     const poBonus =
       st.poFinish === 1 && titleGames.length > 0 && playoffAvgMov != null
-        ? Math.max(0, Math.min(2, (poPctOverRest / 60) * 2)) +
-          Math.max(0, Math.min(2, (playoffAvgMov / 60) * 2))
+        ? Math.max(0, Math.min(2, (playoffAvgMov / 60) * 2))
         : 0
     const overallDominanceScore = Number((reg80 + finishPts + poBonus).toFixed(1))
-    const projectedOverallIfChamp = isPendingPlayoffs ? Number((reg80 + 18).toFixed(1)) : null
+    const projectedOverallIfChamp = isPendingPlayoffs ? Number((reg80 + 19).toFixed(1)) : null
 
     return {
       season: league.season,

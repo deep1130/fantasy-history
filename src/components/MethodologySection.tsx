@@ -34,13 +34,13 @@ export function MethodologySection() {
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">2. TRIMMED-MEAN BASE + #1 SEPARATION</span>
-            <h4>Outlier-Proof Baseline · One-Way #1 Bonus</h4>
+            <span className="method-tag">2. 50/50 DOMINANCE + #1 SEPARATION</span>
+            <h4>Schedule-Free · Calibrated Against Top Contenders</h4>
             <p>
-              Each team starts with a self-contained <strong>Base Rating (0–100)</strong>: <strong>40% xW%</strong> +{' '}
-              <strong>35% PPG vs. Trimmed-Mean Baseline</strong> (dropping top/bottom outliers) +{' '}
-              <strong>25% Actual Win %</strong>. Only a season&apos;s <strong>#1</strong> team earns a{' '}
-              <strong>+0.45 × (#1 − #2)</strong> separation bonus—never penalizing #2..#N.
+              Each team starts with a scale-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
+              <strong>50% Scoring Z-Rating</strong> (<code>50 + 20 × PPG Z-Score</code>). Then we add{' '}
+              <strong>half the gap</strong> to the best other team in that season (<code>+0.5 × (Base − #2)</code> for
+              #1; <code>−0.5 × (#1 − Base)</code> for everyone else) to reward lone #1 titans and calibrate for parity.
             </p>
           </div>
           <div className="method-card">
@@ -48,17 +48,17 @@ export function MethodologySection() {
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
               <strong>Balanced:</strong> 80% Reg Rating + smoothed podium (+20 Champ, +11 2nd, +6 3rd, +3 4th).{' '}
-              <strong>Reg Season:</strong> Base + #1 separation. <strong>Playoff Monster:</strong> 60% Reg + 40%
-              Playoffs (Podium + Playoff PPG vs. baseline, crediting R1 byes). <strong>Juggernaut:</strong> 100% PPG vs.
-              baseline.
+              <strong>Reg Season:</strong> pure 50/50 + contender separation. <strong>Playoff Monster:</strong> 60% Reg
+              + 40% Playoffs (Podium + Playoff Z-Rating, crediting R1 byes). <strong>Juggernaut:</strong> 100% Scoring
+              Z-Rating.
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">4. WORST TEAMS (UNIFIED SCALE)</span>
-            <h4>Same 0–100 Ruler · Completed Non-Playoff Teams</h4>
+            <span className="method-tag">4. WORST TEAMS (SELF-CONTAINED FLOOR)</span>
+            <h4>40% xW% · 35% Trimmed-Mean PPG · 25% Actual W%</h4>
             <p>
-              Ranks completed non-playoff seasons lowest-to-highest on the exact same <strong>Base Rating</strong> (no
-              neighbor-gap distortion when two teams tank in the same year, and unfinished in-season teams are excluded).
+              Ranks completed non-playoff seasons lowest-to-highest purely on their own floor (no neighbor-gap
+              distortion when two teams tank in the same year, and unfinished in-season teams are excluded).
             </p>
           </div>
           <div className="method-card">

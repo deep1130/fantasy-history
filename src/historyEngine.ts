@@ -427,6 +427,12 @@ function analyzeSeason(
   })
 
   const avgPpg = baseArr.length > 0 ? baseArr.reduce((s, t) => s + t.ppg, 0) / baseArr.length : 0
+  const ppgVariance =
+    baseArr.length > 1
+      ? baseArr.reduce((s, t) => s + (t.ppg - avgPpg) ** 2, 0) / baseArr.length
+      : 0
+  const leaguePpgStdDev = Math.max(avgPpg * 0.05, Math.sqrt(ppgVariance), 1)
+
   const sortedPpgs = baseArr.map((t) => t.ppg).sort((a, b) => a - b)
   const trimCount = sortedPpgs.length >= 8 ? 2 : sortedPpgs.length >= 5 ? 1 : 0
   const trimmedSlice = sortedPpgs.slice(trimCount, sortedPpgs.length - trimCount)
@@ -436,20 +442,27 @@ function analyzeSeason(
       : avgPpg
 
   const baseWithStrength = baseArr.map((st) => {
+    const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
+
+    // Dominance base (schedule-free, Z-score calibrated for Greatest Teams)
+    const pfZScore = (st.ppg - avgPpg) / leaguePpgStdDev
+    const scoringRating = Math.max(0, Math.min(100, 50 + pfZScore * 20))
+    const baseReg = 0.5 * xwRating + 0.5 * scoringRating
+
+    // Self-contained futility floor (outlier-proof trimmed mean + actual W-L for Worst Teams)
     const totalGames = st.actualWins + st.actualLosses + st.h2hT
     const actualWinPct = totalGames > 0 ? (st.actualWins + 0.5 * st.h2hT) / totalGames : 0.5
     const winRating = Math.max(0, Math.min(100, actualWinPct * 100))
-    const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
     const relPpg = baselinePpg > 0 ? st.ppg / baselinePpg - 1 : 0
-    const scoringRating = 50 + 50 * Math.tanh(relPpg / 0.22)
-    const baseReg = 0.4 * xwRating + 0.35 * scoringRating + 0.25 * winRating
-    return { ...st, winRating, xwRating, relPpg, scoringRating, baseReg }
+    const floorScoringRating = 50 + 50 * Math.tanh(relPpg / 0.22)
+    const worstFloor = 0.4 * xwRating + 0.35 * floorScoringRating + 0.25 * winRating
+
+    return { ...st, pfZScore, xwRating, scoringRating, baseReg, worstFloor }
   })
 
   const byPpg = [...baseWithStrength].sort((a, b) => b.ppg - a.ppg)
   const byXw = [...baseWithStrength].sort((a, b) => b.xwPct - a.xwPct)
   const byBaseDesc = [...baseWithStrength].sort((a, b) => b.baseReg - a.baseReg)
-  const secondBestBase = byBaseDesc[1]?.baseReg ?? byBaseDesc[0]?.baseReg ?? 50
   const hasFinalWinner = resolvedBracket.poFinishes.size > 0 && [...resolvedBracket.poFinishes.values()].includes(1)
   const isPendingPlayoffs = league.status !== 'complete' && !hasFinalWinner && projectedChampWinner == null
 
@@ -489,12 +502,14 @@ function analyzeSeason(
     const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
 
     // 1. Regular Season Rating (0–100):
-    // Base = 40% xW% + 35% PPG vs Trimmed-Mean Baseline + 25% Actual Win %,
-    // plus a one-way #1 lone-juggernaut separation bonus (+0.45 * (#1 - #2), never penalizing #2..#N)
-    const isTopRegTeam = byBaseDesc[0]?.rosterId === st.rosterId
-    const sepBonus = isTopRegTeam ? 0.45 * Math.max(0, st.baseReg - secondBestBase) : 0
+    // Schedule-free Base (50% xW% + 50% Scoring Z-Rating), calibrated against the best other contender in that season
+    const bestOtherBase =
+      byBaseDesc[0]?.rosterId === st.rosterId
+        ? (byBaseDesc[1]?.baseReg ?? st.baseReg)
+        : (byBaseDesc[0]?.baseReg ?? st.baseReg)
+    const topGap = st.baseReg - bestOtherBase
     const regDominanceScore = Number(
-      Math.max(0, Math.min(99.9, st.baseReg + sepBonus)).toFixed(1),
+      Math.max(0, Math.min(100, st.baseReg + 0.5 * topGap)).toFixed(1),
     )
 
     // 2. Balanced Overall (0–100) — 80% Regular Season + Smoothed Podium Bonus (+20 Champ, +11 Runner-Up, +6 3rd, +3 4th)
@@ -505,21 +520,21 @@ function analyzeSeason(
       ? Number((regDominanceScore * 0.8 + 20).toFixed(1))
       : null
 
-    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff PPG vs Trimmed-Mean Baseline, crediting R1 Byes)
+    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff Scoring Z-Rating, crediting R1 Byes)
     const pmFinish =
       st.poFinish === 1 ? 20 : st.poFinish === 2 ? 10 : st.poFinish === 3 ? 5 : st.poFinish === 4 ? 2 : 0
     const effectiveAdvancements = titleWins + (hadFirstRoundBye ? 1 : 0)
     const poSampleWeight = effectiveAdvancements >= 2 ? 1 : effectiveAdvancements === 1 ? 0.7 : 0.35
-    const poRelPpg = playoffPpg != null && baselinePpg > 0 ? playoffPpg / baselinePpg - 1 : 0
-    const poScoringRating = 50 + 50 * Math.tanh(poRelPpg / 0.22)
+    const poZScore = playoffPpg != null ? (playoffPpg - avgPpg) / leaguePpgStdDev : 0
+    const poScoringRating = Math.max(0, Math.min(100, 50 + poZScore * 20))
     const pmPerf = titleGames.length > 0 ? (poScoringRating / 100) * 20 * poSampleWeight : 0
     const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
 
-    // 4. Pure Scoring Juggernaut (0–100) — 100% PPG vs Trimmed-Mean Season Baseline
+    // 4. Pure Scoring Juggernaut (0–100) — 100% Scoring Z-Rating vs league
     const juggernautScore = Number(st.scoringRating.toFixed(1))
 
-    // 5. Worst Team Rating (0–100, lower = worse) — unified self-contained Base Rating (no neighbor-gap distortion)
-    const worstTeamScore = Number(st.baseReg.toFixed(1))
+    // 5. Worst Team Rating (0–100, lower = worse) — self-contained floor (40% xW% + 35% PPG vs Trimmed Mean + 25% Actual W%)
+    const worstTeamScore = Number(st.worstFloor.toFixed(1))
 
     return {
       season: league.season,

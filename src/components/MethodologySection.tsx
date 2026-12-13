@@ -35,12 +35,12 @@ export function MethodologySection() {
           </div>
           <div className="method-card">
             <span className="method-tag">2. 50/50 DOMINANCE + #1 SEPARATION</span>
-            <h4>Schedule-Free · Calibrated Against Top Contenders</h4>
+            <h4>Outlier-Proof · Calibrated Against Top Contenders</h4>
             <p>
-              Each team starts with a scale-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
-              <strong>50% Scoring Z-Rating</strong> (<code>50 + 20 × PPG Z-Score</code>). Then we add{' '}
-              <strong>half the gap</strong> to the best other team in that season (<code>+0.5 × (Base − #2)</code> for
-              #1; <code>−0.5 × (#1 − Base)</code> for everyone else) to reward lone #1 titans and calibrate for parity.
+              Each team starts with a schedule-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
+              <strong>50% PPG vs. Trimmed-Mean Baseline</strong> (dropping top/bottom outliers so tankers can&apos;t
+              skew scoring). Then we add <strong>half the gap</strong> to the best other team (
+              <code>+0.5 × (Base − #2)</code> for #1; <code>−0.5 × (#1 − Base)</code> for others).
             </p>
           </div>
           <div className="method-card">
@@ -49,8 +49,8 @@ export function MethodologySection() {
             <p>
               <strong>Balanced:</strong> 80% Reg Rating + smoothed podium (+20 Champ, +11 2nd, +6 3rd, +3 4th).{' '}
               <strong>Reg Season:</strong> pure 50/50 + contender separation. <strong>Playoff Monster:</strong> 60% Reg
-              + 40% Playoffs (Podium + Playoff Z-Rating, crediting R1 byes). <strong>Juggernaut:</strong> 100% Scoring
-              Z-Rating.
+              + 40% Playoffs (Podium + Playoff PPG vs. trimmed baseline, crediting R1 byes).{' '}
+              <strong>Juggernaut:</strong> 100% Trimmed-Mean PPG Rating.
             </p>
           </div>
           <div className="method-card">

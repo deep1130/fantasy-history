@@ -427,12 +427,6 @@ function analyzeSeason(
   })
 
   const avgPpg = baseArr.length > 0 ? baseArr.reduce((s, t) => s + t.ppg, 0) / baseArr.length : 0
-  const ppgVariance =
-    baseArr.length > 1
-      ? baseArr.reduce((s, t) => s + (t.ppg - avgPpg) ** 2, 0) / baseArr.length
-      : 0
-  const leaguePpgStdDev = Math.max(avgPpg * 0.05, Math.sqrt(ppgVariance), 1)
-
   const sortedPpgs = baseArr.map((t) => t.ppg).sort((a, b) => a - b)
   const trimCount = sortedPpgs.length >= 8 ? 2 : sortedPpgs.length >= 5 ? 1 : 0
   const trimmedSlice = sortedPpgs.slice(trimCount, sortedPpgs.length - trimCount)
@@ -444,20 +438,18 @@ function analyzeSeason(
   const baseWithStrength = baseArr.map((st) => {
     const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
 
-    // Dominance base (schedule-free, Z-score calibrated for Greatest Teams)
-    const pfZScore = (st.ppg - avgPpg) / leaguePpgStdDev
-    const scoringRating = Math.max(0, Math.min(100, 50 + pfZScore * 20))
+    // Outlier-proof scoring rating vs trimmed-mean season baseline (zero tanker contamination)
+    const relPpg = baselinePpg > 0 ? st.ppg / baselinePpg - 1 : 0
+    const scoringRating = 50 + 50 * Math.tanh(relPpg / 0.22)
     const baseReg = 0.5 * xwRating + 0.5 * scoringRating
 
     // Self-contained futility floor (outlier-proof trimmed mean + actual W-L for Worst Teams)
     const totalGames = st.actualWins + st.actualLosses + st.h2hT
     const actualWinPct = totalGames > 0 ? (st.actualWins + 0.5 * st.h2hT) / totalGames : 0.5
     const winRating = Math.max(0, Math.min(100, actualWinPct * 100))
-    const relPpg = baselinePpg > 0 ? st.ppg / baselinePpg - 1 : 0
-    const floorScoringRating = 50 + 50 * Math.tanh(relPpg / 0.22)
-    const worstFloor = 0.4 * xwRating + 0.35 * floorScoringRating + 0.25 * winRating
+    const worstFloor = 0.4 * xwRating + 0.35 * scoringRating + 0.25 * winRating
 
-    return { ...st, pfZScore, xwRating, scoringRating, baseReg, worstFloor }
+    return { ...st, xwRating, scoringRating, baseReg, worstFloor }
   })
 
   const byPpg = [...baseWithStrength].sort((a, b) => b.ppg - a.ppg)
@@ -502,7 +494,7 @@ function analyzeSeason(
     const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
 
     // 1. Regular Season Rating (0–100):
-    // Schedule-free Base (50% xW% + 50% Scoring Z-Rating), calibrated against the best other contender in that season
+    // Schedule-free Base (50% xW% + 50% Trimmed-Mean PPG Rating), calibrated against the best other contender in that season
     const bestOtherBase =
       byBaseDesc[0]?.rosterId === st.rosterId
         ? (byBaseDesc[1]?.baseReg ?? st.baseReg)
@@ -520,17 +512,17 @@ function analyzeSeason(
       ? Number((regDominanceScore * 0.8 + 20).toFixed(1))
       : null
 
-    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff Scoring Z-Rating, crediting R1 Byes)
+    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff PPG vs Trimmed-Mean Baseline, crediting R1 Byes)
     const pmFinish =
       st.poFinish === 1 ? 20 : st.poFinish === 2 ? 10 : st.poFinish === 3 ? 5 : st.poFinish === 4 ? 2 : 0
     const effectiveAdvancements = titleWins + (hadFirstRoundBye ? 1 : 0)
     const poSampleWeight = effectiveAdvancements >= 2 ? 1 : effectiveAdvancements === 1 ? 0.7 : 0.35
-    const poZScore = playoffPpg != null ? (playoffPpg - avgPpg) / leaguePpgStdDev : 0
-    const poScoringRating = Math.max(0, Math.min(100, 50 + poZScore * 20))
+    const poRelPpg = playoffPpg != null && baselinePpg > 0 ? playoffPpg / baselinePpg - 1 : 0
+    const poScoringRating = 50 + 50 * Math.tanh(poRelPpg / 0.22)
     const pmPerf = titleGames.length > 0 ? (poScoringRating / 100) * 20 * poSampleWeight : 0
     const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
 
-    // 4. Pure Scoring Juggernaut (0–100) — 100% Scoring Z-Rating vs league
+    // 4. Pure Scoring Juggernaut (0–100) — 100% Trimmed-Mean PPG Rating vs league
     const juggernautScore = Number(st.scoringRating.toFixed(1))
 
     // 5. Worst Team Rating (0–100, lower = worse) — self-contained floor (40% xW% + 35% PPG vs Trimmed Mean + 25% Actual W%)

@@ -19,6 +19,14 @@ export interface PlayoffGameLog {
   placementMatch: number | null
 }
 
+export interface WeeklyTeamLog {
+  week: number
+  pts: number
+  weekAvg: number
+  wonH2h: boolean | null
+  beatMedian: boolean | null
+}
+
 export interface SeasonTeamRecord {
   season: string
   leagueId: string
@@ -36,6 +44,7 @@ export interface SeasonTeamRecord {
   actualWins: number
   actualLosses: number
   actualTies: number
+  actualWinPct: number
   h2hWins: number
   h2hLosses: number
   medianWins: number
@@ -55,6 +64,8 @@ export interface SeasonTeamRecord {
   lowestWeek: number
   highestWeek: number
   top3Weeks: number
+  bottom3Weeks: number
+  weeklyLog: WeeklyTeamLog[]
   pfRank: number
   xwRank: number
   pfGapVsNext: number // + for #1 vs #2, - for others vs #1
@@ -72,12 +83,18 @@ export interface SeasonTeamRecord {
   playoffPpg: number | null
   playoffAvgMov: number | null
 
-  // Formula Preset Scores (/100)
-  regDominanceScore: number // 0..100 pure regular season (xW + Field Separation + Gap vs #2)
-  overallDominanceScore: number // 0..100 Balanced (80% Reg + 20% "Just Win" Playoffs)
-  playoffMonsterScore: number // 0..100 Playoff Monster (60% Reg + 40% Playoffs PPG & MOV)
-  juggernautScore: number // 0..100 Pure Scoring Juggernaut (45% Field + 35% PPG Gap + 20% xW%)
-  worstTeamScore: number // 0..100 Hall of Shame (higher = worse season)
+  // Formula Preset Scores (/100) & Breakdown Components
+  scoringRating: number
+  baseRegScore: number
+  contenderGapAdj: number
+  balancedFinishPts: number
+  pmFinishPts: number
+  pmPerfPts: number
+  regDominanceScore: number // 0..100 pure regular season (xW + Trimmed-Mean PPG + capped contender gap)
+  overallDominanceScore: number // 0..100 Balanced (80% Reg + Smoothed Podium)
+  playoffMonsterScore: number // 0..100 Playoff Monster (30% Reg + 70% Playoffs: Podium + PO PPG + PO MOV)
+  juggernautScore: number // 0..100 Pure Scoring Juggernaut (100% Trimmed-Mean PPG)
+  worstTeamScore: number // 0..100 Hall of Shame (lower = worse season)
   projectedOverallIfChamp: number | null // for in-progress season
 }
 
@@ -210,7 +227,9 @@ function analyzeSeason(
       xWins: number
       xGames: number
       weeklyPts: number[]
+      weeklyLog: WeeklyTeamLog[]
       top3Weeks: number
+      bottom3Weeks: number
       poGames: PlayoffGameLog[]
       poFinish: number | null
     }
@@ -240,7 +259,9 @@ function analyzeSeason(
       xWins: 0,
       xGames: 0,
       weeklyPts: [],
+      weeklyLog: [],
       top3Weeks: 0,
+      bottom3Weeks: 0,
       poGames: [],
       poFinish: null,
     })
@@ -263,6 +284,7 @@ function analyzeSeason(
     const topCut = sorted[medCut - 1]?.pts ?? 0
     const botCut = sorted[medCut]?.pts ?? 0
     const top3Cut = sorted[Math.min(2, sorted.length - 1)]?.pts ?? Infinity
+    const bot3Cut = sorted[Math.max(0, sorted.length - 3)]?.pts ?? -Infinity
 
     const actualMedWins = scored.map((item) => {
       if (!hasMedian || n < 2) return 0
@@ -287,17 +309,34 @@ function analyzeSeason(
       acc.pf += item.pts
       acc.weeklyPts.push(item.pts)
       if (item.pts >= top3Cut && item.pts > 0) acc.top3Weeks += 1
+      if (item.pts <= bot3Cut && n >= 4) acc.bottom3Weeks += 1
 
       const opp =
         item.matchupId != null
           ? scored.find((o) => o.matchupId === item.matchupId && o.rosterId !== item.rosterId)
           : undefined
+      let wonH2h: boolean | null = null
       if (opp) {
         acc.pa += opp.pts
-        if (item.pts > opp.pts) acc.h2hW += 1
-        else if (item.pts < opp.pts) acc.h2hL += 1
-        else acc.h2hT += 1
+        if (item.pts > opp.pts) {
+          acc.h2hW += 1
+          wonH2h = true
+        } else if (item.pts < opp.pts) {
+          acc.h2hL += 1
+          wonH2h = false
+        } else {
+          acc.h2hT += 1
+        }
       }
+      const beatMedian: boolean | null =
+        hasMedian && n >= 2
+          ? actualMedWins[idx] > 0.5
+            ? true
+            : actualMedWins[idx] < 0.5
+              ? false
+              : null
+          : null
+      acc.weeklyLog.push({ week: w, pts: item.pts, weekAvg, wonH2h, beatMedian })
 
       if (item.pts > 0 && !isLiveProj) {
         const rec: WeeklyScoreRecord = {
@@ -449,7 +488,7 @@ function analyzeSeason(
     const winRating = Math.max(0, Math.min(100, actualWinPct * 100))
     const worstFloor = 0.4 * xwRating + 0.35 * scoringRating + 0.25 * winRating
 
-    return { ...st, xwRating, scoringRating, baseReg, worstFloor }
+    return { ...st, actualWinPct, xwRating, scoringRating, baseReg, worstFloor }
   })
 
   const byPpg = [...baseWithStrength].sort((a, b) => b.ppg - a.ppg)
@@ -494,14 +533,17 @@ function analyzeSeason(
     const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
 
     // 1. Regular Season Rating (0–100):
-    // Schedule-free Base (50% xW% + 50% Trimmed-Mean PPG Rating), calibrated against the best other contender in that season
+    // Schedule-free Base (50% xW% + 50% Trimmed-Mean PPG Rating), calibrated against the best other contender in that season.
+    // Smoothly caps negative contender gap at -10 pts (exact -0.5 slope near contenders, zero 0.0 clamping wall at bottom).
     const bestOtherBase =
       byBaseDesc[0]?.rosterId === st.rosterId
         ? (byBaseDesc[1]?.baseReg ?? st.baseReg)
         : (byBaseDesc[0]?.baseReg ?? st.baseReg)
     const topGap = st.baseReg - bestOtherBase
+    const rawGapAdj = topGap >= 0 ? 0.5 * topGap : -10 * Math.tanh(Math.abs(topGap) / 20)
+    const contenderGapAdj = Number(rawGapAdj.toFixed(1))
     const regDominanceScore = Number(
-      Math.max(0, Math.min(100, st.baseReg + 0.5 * topGap)).toFixed(1),
+      Math.max(0, Math.min(100, st.baseReg + rawGapAdj)).toFixed(1),
     )
 
     // 2. Balanced Overall (0–100) — 80% Regular Season + Smoothed Podium Bonus (+20 Champ, +11 Runner-Up, +6 3rd, +3 4th)
@@ -512,15 +554,19 @@ function analyzeSeason(
       ? Number((regDominanceScore * 0.8 + 20).toFixed(1))
       : null
 
-    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff PPG vs Trimmed-Mean Baseline, crediting R1 Byes)
+    // 3. Playoff Monster (0–100) — 30% Reg + 70% Playoffs (Podium 30 + PO Scoring 25 + PO MOV 15, crediting R1 Byes)
     const pmFinish =
-      st.poFinish === 1 ? 20 : st.poFinish === 2 ? 10 : st.poFinish === 3 ? 5 : st.poFinish === 4 ? 2 : 0
+      st.poFinish === 1 ? 30 : st.poFinish === 2 ? 16 : st.poFinish === 3 ? 8 : st.poFinish === 4 ? 4 : 0
     const effectiveAdvancements = titleWins + (hadFirstRoundBye ? 1 : 0)
     const poSampleWeight = effectiveAdvancements >= 2 ? 1 : effectiveAdvancements === 1 ? 0.7 : 0.35
     const poRelPpg = playoffPpg != null && baselinePpg > 0 ? playoffPpg / baselinePpg - 1 : 0
-    const poScoringRating = 50 + 50 * Math.tanh(poRelPpg / 0.22)
-    const pmPerf = titleGames.length > 0 ? (poScoringRating / 100) * 20 * poSampleWeight : 0
-    const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
+    const poRelMov = playoffAvgMov != null && baselinePpg > 0 ? playoffAvgMov / baselinePpg : 0
+    const poScoringPts = (0.5 + 0.5 * Math.tanh(poRelPpg / 0.35)) * 25
+    const poMovPts = (0.5 + 0.5 * Math.tanh(poRelMov / 0.35)) * 15
+    const pmPerf = titleGames.length > 0 ? (poScoringPts + poMovPts) * poSampleWeight : 0
+    const playoffMonsterScore = Number(
+      Math.max(0, Math.min(100, regDominanceScore * 0.3 + pmFinish + pmPerf)).toFixed(1),
+    )
 
     // 4. Pure Scoring Juggernaut (0–100) — 100% Trimmed-Mean PPG Rating vs league
     const juggernautScore = Number(st.scoringRating.toFixed(1))
@@ -543,6 +589,7 @@ function analyzeSeason(
       actualWins: st.actualWins,
       actualLosses: st.actualLosses,
       actualTies: st.h2hT,
+      actualWinPct: st.actualWinPct,
       h2hWins: st.h2hW,
       h2hLosses: st.h2hL,
       medianWins: st.medW,
@@ -558,6 +605,8 @@ function analyzeSeason(
       lowestWeek,
       highestWeek,
       top3Weeks: st.top3Weeks,
+      bottom3Weeks: st.bottom3Weeks,
+      weeklyLog: st.weeklyLog,
       pfRank,
       xwRank,
       pfGapVsNext,
@@ -572,6 +621,12 @@ function analyzeSeason(
       playoffGames: titleGames,
       playoffPpg,
       playoffAvgMov,
+      scoringRating: Number(st.scoringRating.toFixed(1)),
+      baseRegScore: Number(st.baseReg.toFixed(1)),
+      contenderGapAdj,
+      balancedFinishPts: finishPts,
+      pmFinishPts: pmFinish,
+      pmPerfPts: Number(pmPerf.toFixed(1)),
       regDominanceScore,
       overallDominanceScore,
       playoffMonsterScore,

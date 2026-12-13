@@ -39,8 +39,8 @@ export function MethodologySection() {
             <p>
               Each team starts with a schedule-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
               <strong>50% PPG vs. Trimmed-Mean Baseline</strong> (dropping top/bottom outliers so tankers can&apos;t
-              skew scoring). Then we add <strong>half the gap</strong> to the best other team (
-              <code>+0.5 × (Base − #2)</code> for #1; <code>−0.5 × (#1 − Base)</code> for others).
+              skew scoring). Then <strong>#1</strong> earns <code>+0.5 × (#1 − #2)</code>, while non-#1 teams use a
+              smoothly capped contender gap (max <code>−10</code> pts, eliminating <code>0.0</code> clamping).
             </p>
           </div>
           <div className="method-card">
@@ -48,17 +48,18 @@ export function MethodologySection() {
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
               <strong>Balanced:</strong> 80% Reg Rating + smoothed podium (+20 Champ, +11 2nd, +6 3rd, +3 4th).{' '}
-              <strong>Reg Season:</strong> pure 50/50 + contender separation. <strong>Playoff Monster:</strong> 60% Reg
-              + 40% Playoffs (Podium + Playoff PPG vs. trimmed baseline, crediting R1 byes).{' '}
-              <strong>Juggernaut:</strong> 100% Trimmed-Mean PPG Rating.
+              <strong>Reg Season:</strong> pure 50/50 + contender separation. <strong>Playoff Monster:</strong> 30% Reg
+              + 70% Playoffs (Podium + Playoff PPG + Playoff MOV, crediting R1 byes). <strong>Juggernaut:</strong> 100%
+              Trimmed-Mean PPG Rating.
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">4. WORST TEAMS (SELF-CONTAINED FLOOR)</span>
+            <span className="method-tag">4. WORST TEAMS (FLOOR RATING)</span>
             <h4>40% xW% · 35% Trimmed-Mean PPG · 25% Actual W%</h4>
             <p>
               Ranks completed non-playoff seasons lowest-to-highest purely on their own floor (no neighbor-gap
-              distortion when two teams tank in the same year, and unfinished in-season teams are excluded).
+              distortion when two teams tank in the same year), alongside <strong>Bottom-3 Weeks</strong> and weekly
+              score sparklines.
             </p>
           </div>
           <div className="method-card">

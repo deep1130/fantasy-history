@@ -1,6 +1,8 @@
-import { Fragment, useMemo, useState } from 'react'
-import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Search, Skull } from 'lucide-react'
+import { Fragment, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Flame, Scale, Search, Skull } from 'lucide-react'
 import type { LeagueHistoryAnalysis, SeasonTeamRecord } from '../historyEngine'
+import { TeamDetailDrawer } from './TeamDetailDrawer'
+import { TeamComparePanel } from './TeamComparePanel'
 
 export type FormulaPreset = 'balanced' | 'regSeason' | 'playoffMonster' | 'juggernaut'
 export type TeamFilter = 'all' | 'champions' | 'non-champions' | 'worst'
@@ -12,6 +14,8 @@ interface Props {
   onPresetChange: (next: FormulaPreset) => void
   filter: TeamFilter
   onFilterChange: (next: TeamFilter) => void
+  compareKeys: string[]
+  onCompareChange: Dispatch<SetStateAction<string[]>>
 }
 
 const fmt = (n: number, d = 1) =>
@@ -44,7 +48,7 @@ function getPresetScore(t: SeasonTeamRecord, preset: FormulaPreset, isWorst: boo
 }
 
 function presetLabel(preset: FormulaPreset, isWorst: boolean): string {
-  if (isWorst) return 'REG RATING'
+  if (isWorst) return 'FLOOR RATING'
   switch (preset) {
     case 'regSeason':
       return 'REG RATING'
@@ -64,20 +68,56 @@ export function GreatestTeamsView({
   onPresetChange,
   filter,
   onFilterChange,
+  compareKeys,
+  onCompareChange,
 }: Props) {
   const [sortBy, setSortBy] = useState<SortKey>('score')
   const [seasonFilter, setSeasonFilter] = useState<string>('all')
+  const [includeActiveSeason, setIncludeActiveSeason] = useState(false)
   const [search, setSearch] = useState('')
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
 
   const isWorst = filter === 'worst'
+  const activeSeasonName = useMemo(
+    () => analysis.seasons.find((s) => s.teams.some((t) => t.isPendingPlayoffs))?.season ?? null,
+    [analysis.seasons],
+  )
+  const hasCompletedSeasons = useMemo(
+    () => analysis.allTeams.some((t) => !t.isPendingPlayoffs),
+    [analysis.allTeams],
+  )
+  const isPlayoffPreset = preset === 'balanced' || preset === 'playoffMonster'
+  const showActiveToggle =
+    activeSeasonName != null &&
+    hasCompletedSeasons &&
+    seasonFilter === 'all' &&
+    filter === 'all' &&
+    isPlayoffPreset
+
+  const teamByKey = useMemo(
+    () => new Map(analysis.allTeams.map((t) => [`${t.season}-${t.rosterId}`, t])),
+    [analysis.allTeams],
+  )
+  const compareTeamA = compareKeys[0] ? (teamByKey.get(compareKeys[0]) ?? null) : null
+  const compareTeamB = compareKeys[1] ? (teamByKey.get(compareKeys[1]) ?? null) : null
+
+  const toggleCompare = (key: string) => {
+    onCompareChange((prev) => {
+      if (prev.includes(key)) return prev.filter((k) => k !== key)
+      if (prev.length < 2) return [...prev, key]
+      return [prev[0], key]
+    })
+  }
 
   const rows = useMemo(() => {
     let list = [...analysis.allTeams]
     if (filter === 'champions') list = list.filter((t) => t.isChampion)
     if (filter === 'non-champions') list = list.filter((t) => !t.isChampion && !t.isPendingPlayoffs)
     if (seasonFilter !== 'all') list = list.filter((t) => t.season === seasonFilter)
+    if (showActiveToggle && !includeActiveSeason) {
+      list = list.filter((t) => !t.isPendingPlayoffs)
+    }
     if (filter === 'worst') {
       const nonPo = list.filter((t) => t.playoffFinish == null)
       const completedNonPo = nonPo.filter((t) => !t.isPendingPlayoffs)
@@ -96,7 +136,7 @@ export function GreatestTeamsView({
     list.sort((a, b) => {
       if (isWorst) {
         if (sortBy === 'xw') return a.expectedWinPct - b.expectedWinPct
-        if (sortBy === 'pfGap') return a.ppgGapVsNext - b.ppgGapVsNext
+        if (sortBy === 'pfGap') return b.bottom3Weeks - a.bottom3Weeks || a.lowestWeek - b.lowestWeek
         if (sortBy === 'vsRest') return a.pctOverRest - b.pctOverRest
         return a.worstTeamScore - b.worstTeamScore || a.expectedWinPct - b.expectedWinPct
       }
@@ -109,7 +149,17 @@ export function GreatestTeamsView({
       )
     })
     return list
-  }, [analysis.allTeams, preset, filter, isWorst, sortBy, seasonFilter, search])
+  }, [
+    analysis.allTeams,
+    preset,
+    filter,
+    isWorst,
+    sortBy,
+    seasonFilter,
+    search,
+    showActiveToggle,
+    includeActiveSeason,
+  ])
 
   const visibleRows =
     showAll || search.trim() || seasonFilter !== 'all' || filter === 'champions'
@@ -164,6 +214,18 @@ export function GreatestTeamsView({
         </div>
 
         <div className="subtoolbar-right">
+          {showActiveToggle && (
+            <button
+              type="button"
+              className={`active-season-chip ${includeActiveSeason ? 'on' : ''}`}
+              onClick={() => setIncludeActiveSeason((prev) => !prev)}
+              title={`Toggle unfinished ${activeSeasonName} teams on playoff-weighted formulas`}
+            >
+              <Flame size={11} />
+              <span>{includeActiveSeason ? `Showing ${activeSeasonName}` : `+ Active ${activeSeasonName}`}</span>
+            </button>
+          )}
+
           {!isWorst && (
             <select
               className="season-select preset-select"
@@ -204,6 +266,19 @@ export function GreatestTeamsView({
         </div>
       </div>
 
+      {/* Side-by-Side Comparison Card */}
+      <TeamComparePanel
+        teamA={compareTeamA}
+        teamB={compareTeamB}
+        allTeams={analysis.allTeams}
+        onSelectA={(key) => onCompareChange(compareKeys[1] ? [key, compareKeys[1]] : [key])}
+        onSelectB={(key) => onCompareChange(compareKeys[0] ? [compareKeys[0], key] : [key])}
+        onSwap={() => {
+          if (compareKeys.length === 2) onCompareChange([compareKeys[1], compareKeys[0]])
+        }}
+        onClear={() => onCompareChange([])}
+      />
+
       {/* Mobile Sort Bar */}
       <div className="mobile-only mobile-sort-bar">
         <span className="mobile-sort-lbl">SORT BY</span>
@@ -215,7 +290,7 @@ export function GreatestTeamsView({
         >
           <option value="score">{colLabel} (/100)</option>
           <option value="xw">Expected Win % (xW%)</option>
-          <option value="pfGap">PF Gap vs #2 (PPG)</option>
+          <option value="pfGap">{isWorst ? 'Bottom-3 Weeks' : 'PF Gap vs #2 (PPG)'}</option>
           <option value="vsRest">PF % vs Rest of League</option>
         </select>
       </div>
@@ -232,10 +307,10 @@ export function GreatestTeamsView({
               </th>
               <th className="num">RECORD</th>
               <th className="num sortable" onClick={() => setSortBy('xw')}>
-                xW% (GAP vs #2) <ArrowUpDown size={10} />
+                {isWorst ? 'EXPECTED xW%' : 'xW% (GAP vs #2)'} <ArrowUpDown size={10} />
               </th>
               <th className="num sortable" onClick={() => setSortBy('pfGap')}>
-                PF GAP vs #2 <ArrowUpDown size={10} />
+                {isWorst ? 'BOTTOM-3 WKS' : 'PF GAP vs #2'} <ArrowUpDown size={10} />
               </th>
               <th className="num sortable" onClick={() => setSortBy('vsRest')}>
                 vs REST OF LG <ArrowUpDown size={10} />
@@ -247,6 +322,7 @@ export function GreatestTeamsView({
             {visibleRows.map((t, idx) => {
               const rowKey = `${t.season}-${t.rosterId}`
               const isOpen = expandedKey === rowKey
+              const isCompared = compareKeys.includes(rowKey)
               const primaryScore = getPresetScore(t, preset, isWorst)
               const scoreClass = isWorst
                 ? primaryScore <= 30 ? 'bad' : ''
@@ -254,7 +330,7 @@ export function GreatestTeamsView({
               return (
                 <Fragment key={rowKey}>
                   <tr
-                    className={`clickable-row ${!isWorst && t.isChampion ? 'is-champ-row' : ''} ${isOpen ? 'expanded' : ''}`}
+                    className={`clickable-row ${!isWorst && t.isChampion ? 'is-champ-row' : ''} ${isOpen ? 'expanded' : ''} ${isCompared ? 'is-compared-row' : ''}`}
                     onClick={() => setExpandedKey(isOpen ? null : rowKey)}
                   >
                     <td className="rank-cell">
@@ -274,6 +350,18 @@ export function GreatestTeamsView({
                           <div className="team-title">
                             <span className="year-tag">{t.season}</span>
                             <strong>{t.teamName}</strong>
+                            <button
+                              type="button"
+                              className={`row-compare-btn ${isCompared ? 'active' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleCompare(rowKey)
+                              }}
+                              title={isCompared ? 'Remove from comparison' : 'Compare this team'}
+                              aria-label={`Compare ${t.season} ${t.teamName}`}
+                            >
+                              <Scale size={11} />
+                            </button>
                           </div>
                           <span className="team-sub">
                             {t.ownerName} · {t.nTeams}T{t.hasMedian ? ' · Med' : ''}
@@ -310,17 +398,36 @@ export function GreatestTeamsView({
                     </td>
                     <td className="num mono">
                       <strong>{fmt(t.expectedWinPct * 100, 1)}%</strong>
-                      <span className={`sub-note ${t.xwGapVsNext > 0 ? 'pos' : ''}`}>
-                        #{t.xwRank} · {fmtSigned(t.xwGapVsNext, 1)}%
-                      </span>
+                      {isWorst ? (
+                        <span className="sub-note">
+                          #{t.xwRank} of {t.nTeams} · Luck {fmtSigned(t.luckDelta, 1)}W
+                        </span>
+                      ) : (
+                        <span className={`sub-note ${t.xwGapVsNext > 0 ? 'pos' : ''}`}>
+                          #{t.xwRank} · {fmtSigned(t.xwGapVsNext, 1)}%
+                        </span>
+                      )}
                     </td>
                     <td className="num mono">
-                      <strong className={t.pfGapVsNext > 0 ? 'pos' : ''}>
-                        {fmtSigned(t.pfGapVsNext, 0)} pts
-                      </strong>
-                      <span className="sub-note">
-                        #{t.pfRank} · {fmtSigned(t.ppgGapVsNext, 1)}/wk
-                      </span>
+                      {isWorst ? (
+                        <>
+                          <strong className={t.bottom3Weeks >= 8 ? 'neg' : ''}>
+                            {t.bottom3Weeks}/{t.regWeeksPlayed} wks
+                          </strong>
+                          <span className="sub-note">
+                            {t.top3Weeks} Top-3 · Low {fmt(t.lowestWeek, 0)}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <strong className={t.pfGapVsNext > 0 ? 'pos' : ''}>
+                            {fmtSigned(t.pfGapVsNext, 0)} pts
+                          </strong>
+                          <span className="sub-note">
+                            #{t.pfRank} · {fmtSigned(t.ppgGapVsNext, 1)}/wk
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td className="num mono">
                       <strong className={t.pctOverRest > 0 ? 'pos' : 'neg'}>
@@ -336,36 +443,13 @@ export function GreatestTeamsView({
                   {isOpen && (
                     <tr className="detail-row">
                       <td colSpan={8}>
-                        <div className="detail-grid">
-                          <div>
-                            <span className="detail-lbl">CONSISTENCY &amp; PROFILE</span>
-                            <p>
-                              <strong>{fmt(t.pointsFor, 1)} PF</strong> ({fmt(t.ppg, 2)} ± {fmt(t.scoreStdDev, 1)}/wk) ·{' '}
-                              Top-3 Wks: <strong>{t.top3Weeks}/{t.regWeeksPlayed}</strong> ·{' '}
-                              Luck:{' '}
-                              <strong className={t.luckDelta >= 0 ? 'pos' : 'neg'}>
-                                {fmtSigned(t.luckDelta, 1)}W
-                              </strong>
-                            </p>
-                          </div>
-                          <div>
-                            <span className="detail-lbl">PLAYOFF LOG</span>
-                            {t.playoffGames.length > 0 ? (
-                              <div className="po-log-chips">
-                                {t.playoffGames.map((g) => (
-                                  <span key={`${g.round}-${g.week}`} className={`po-game-chip ${g.won ? 'w' : 'l'}`}>
-                                    W{g.week} {g.placementMatch === 1 ? 'FINAL' : `R${g.round}`}:{' '}
-                                    <strong>{g.won ? 'W' : 'L'}</strong> {fmt(g.points, 1)}–{fmt(g.oppPoints, 1)} vs {g.oppTeamName} ({fmtSigned(g.margin, 1)})
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="muted-text">
-                                {t.isPendingPlayoffs ? 'Playoffs have not concluded yet for this season.' : 'Did not play in winners bracket.'}
-                              </p>
-                            )}
-                          </div>
-                        </div>
+                        <TeamDetailDrawer
+                          team={t}
+                          preset={preset}
+                          isWorst={isWorst}
+                          isCompared={isCompared}
+                          onToggleCompare={toggleCompare}
+                        />
                       </td>
                     </tr>
                   )}
@@ -381,11 +465,12 @@ export function GreatestTeamsView({
         {visibleRows.map((t, idx) => {
           const rowKey = `${t.season}-${t.rosterId}`
           const isOpen = expandedKey === rowKey
+          const isCompared = compareKeys.includes(rowKey)
           const primaryScore = getPresetScore(t, preset, isWorst)
           return (
             <div
               key={rowKey}
-              className={`m-card ${!isWorst && t.isChampion ? 'is-champ' : ''}`}
+              className={`m-card ${!isWorst && t.isChampion ? 'is-champ' : ''} ${isCompared ? 'is-compared' : ''}`}
               onClick={() => setExpandedKey(isOpen ? null : rowKey)}
             >
               <div className="m-card-top">
@@ -436,8 +521,8 @@ export function GreatestTeamsView({
                 <div className="m-metric-cell">
                   <span className="m-metric-label">EXPECTED xW%</span>
                   <strong className="m-metric-val">{fmt(t.expectedWinPct * 100, 1)}%</strong>
-                  <span className={`m-metric-sub ${t.xwGapVsNext > 0 ? 'pos' : ''}`}>
-                    #{t.xwRank} · {fmtSigned(t.xwGapVsNext, 1)}%
+                  <span className={`m-metric-sub ${!isWorst && t.xwGapVsNext > 0 ? 'pos' : ''}`}>
+                    {isWorst ? `#${t.xwRank} of ${t.nTeams}` : `#${t.xwRank} · ${fmtSigned(t.xwGapVsNext, 1)}%`}
                   </span>
                 </div>
                 <div className="m-metric-cell">
@@ -445,13 +530,23 @@ export function GreatestTeamsView({
                   <strong className="m-metric-val">{t.actualWins}-{t.actualLosses}</strong>
                   <span className="m-metric-sub">Luck {fmtSigned(t.luckDelta, 1)}W</span>
                 </div>
-                <div className="m-metric-cell">
-                  <span className="m-metric-label">PF GAP vs #2</span>
-                  <strong className={`m-metric-val ${t.pfGapVsNext > 0 ? 'pos' : ''}`}>
-                    {fmtSigned(t.pfGapVsNext, 0)}
-                  </strong>
-                  <span className="m-metric-sub">{fmtSigned(t.ppgGapVsNext, 1)}/wk</span>
-                </div>
+                {isWorst ? (
+                  <div className="m-metric-cell">
+                    <span className="m-metric-label">BOTTOM-3 WKS</span>
+                    <strong className={`m-metric-val ${t.bottom3Weeks >= 8 ? 'neg' : ''}`}>
+                      {t.bottom3Weeks}/{t.regWeeksPlayed}
+                    </strong>
+                    <span className="m-metric-sub">Low {fmt(t.lowestWeek, 0)} pts</span>
+                  </div>
+                ) : (
+                  <div className="m-metric-cell">
+                    <span className="m-metric-label">PF GAP vs #2</span>
+                    <strong className={`m-metric-val ${t.pfGapVsNext > 0 ? 'pos' : ''}`}>
+                      {fmtSigned(t.pfGapVsNext, 0)}
+                    </strong>
+                    <span className="m-metric-sub">{fmtSigned(t.ppgGapVsNext, 1)}/wk</span>
+                  </div>
+                )}
                 <div className="m-metric-cell">
                   <span className="m-metric-label">vs REST OF LG</span>
                   <strong className={`m-metric-val ${t.pctOverRest > 0 ? 'pos' : 'neg'}`}>
@@ -466,17 +561,16 @@ export function GreatestTeamsView({
                 </div>
               </div>
 
-              {isOpen && t.playoffGames.length > 0 && (
+              {isOpen && (
                 <div className="m-po-drawer">
-                  <span className="detail-lbl">PLAYOFF LOG</span>
-                  <div className="po-log-chips">
-                    {t.playoffGames.map((g) => (
-                      <span key={`${g.round}-${g.week}`} className={`po-game-chip ${g.won ? 'w' : 'l'}`}>
-                        W{g.week} {g.placementMatch === 1 ? 'FINAL' : `R${g.round}`}:{' '}
-                        <strong>{g.won ? 'W' : 'L'}</strong> {fmt(g.points, 1)}–{fmt(g.oppPoints, 1)} ({fmtSigned(g.margin, 1)})
-                      </span>
-                    ))}
-                  </div>
+                  <TeamDetailDrawer
+                    team={t}
+                    preset={preset}
+                    isWorst={isWorst}
+                    isCompared={isCompared}
+                    onToggleCompare={toggleCompare}
+                    compact
+                  />
                 </div>
               )}
             </div>

@@ -81,6 +81,7 @@ function getInitialQuery(): {
   owner: string
   preset: FormulaPreset
   filter: TeamFilter
+  compare: string[]
 } {
   if (typeof window === 'undefined') {
     return {
@@ -90,6 +91,7 @@ function getInitialQuery(): {
       owner: '',
       preset: 'balanced',
       filter: 'all',
+      compare: [],
     }
   }
   const params = new URLSearchParams(window.location.search)
@@ -100,17 +102,22 @@ function getInitialQuery(): {
   const rawFilter = (params.get('filter') || '').trim() as TeamFilter
   const preset = VALID_PRESETS.includes(rawPreset) ? rawPreset : 'balanced'
   const filter = VALID_FILTERS.includes(rawFilter) ? rawFilter : 'all'
+  const compare = (params.get('compare') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 2)
 
   if (rawView === 'owners' || rawView === 'careers') {
-    return { league, view: 'owners', ownersSub: 'leaderboard', owner, preset, filter }
+    return { league, view: 'owners', ownersSub: 'leaderboard', owner, preset, filter, compare }
   }
   if (rawView === 'rivalries') {
-    return { league, view: 'owners', ownersSub: 'rivalries', owner, preset, filter }
+    return { league, view: 'owners', ownersSub: 'rivalries', owner, preset, filter, compare }
   }
   if (rawView === 'history' || rawView === 'champions' || rawView === 'records') {
-    return { league, view: 'history', ownersSub: 'leaderboard', owner, preset, filter }
+    return { league, view: 'history', ownersSub: 'leaderboard', owner, preset, filter, compare }
   }
-  return { league, view: 'teams', ownersSub: 'leaderboard', owner, preset, filter }
+  return { league, view: 'teams', ownersSub: 'leaderboard', owner, preset, filter, compare }
 }
 
 export default function App() {
@@ -121,6 +128,7 @@ export default function App() {
   const [rivalryFocusOwner, setRivalryFocusOwner] = useState<string>(initial.owner)
   const [teamPreset, setTeamPreset] = useState<FormulaPreset>(initial.preset)
   const [teamFilter, setTeamFilter] = useState<TeamFilter>(initial.filter)
+  const [compareKeys, setCompareKeys] = useState<string[]>(initial.compare)
   const [rawHistory, setRawHistory] = useState<LeagueHistoryData | null>(null)
   const [busy, setBusy] = useState(Boolean(initial.league))
   const [progressMsg, setProgressMsg] = useState('')
@@ -176,11 +184,26 @@ export default function App() {
       url.searchParams.delete('owner')
     }
 
+    if (view === 'teams' && compareKeys.length > 0) {
+      url.searchParams.set('compare', compareKeys.join(','))
+    } else {
+      url.searchParams.delete('compare')
+    }
+
     if (includeLiveWeek) url.searchParams.set('live', '1')
     else url.searchParams.delete('live')
 
     window.history.replaceState({}, '', url.toString())
-  }, [rawHistory?.latestLeagueId, view, ownersSub, rivalryFocusOwner, teamPreset, teamFilter, includeLiveWeek])
+  }, [
+    rawHistory?.latestLeagueId,
+    view,
+    ownersSub,
+    rivalryFocusOwner,
+    teamPreset,
+    teamFilter,
+    compareKeys,
+    includeLiveWeek,
+  ])
 
   const recordRecent = useCallback((loaded: LeagueHistoryData) => {
     const yrs = loaded.seasons.map((s) => Number(s.league.season)).sort((a, b) => a - b)
@@ -612,6 +635,8 @@ export default function App() {
                 onPresetChange={setTeamPreset}
                 filter={teamFilter}
                 onFilterChange={setTeamFilter}
+                compareKeys={compareKeys}
+                onCompareChange={setCompareKeys}
               />
             )}
             {view === 'owners' && (

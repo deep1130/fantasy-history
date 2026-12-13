@@ -5,6 +5,7 @@ import type { OwnerRivalryProfile } from '../rivalriesEngine'
 interface Props {
   profiles: OwnerRivalryProfile[]
   initialOwnerKey?: string
+  onOwnerChange?: (ownerKey: string) => void
 }
 
 const fmt = (n: number, d = 1) =>
@@ -12,8 +13,13 @@ const fmt = (n: number, d = 1) =>
 
 const fmtSigned = (n: number, d = 1) => `${n >= 0 ? '+' : ''}${fmt(n, d)}`
 
-export function RivalriesView({ profiles, initialOwnerKey }: Props) {
+export function RivalriesView({ profiles, initialOwnerKey, onOwnerChange }: Props) {
   const [selectedKey, setSelectedKey] = useState<string>(initialOwnerKey || '')
+
+  const pickOwner = (key: string) => {
+    setSelectedKey(key)
+    onOwnerChange?.(key)
+  }
 
   const effectiveKey = selectedKey || initialOwnerKey || ''
 
@@ -48,7 +54,7 @@ export function RivalriesView({ profiles, initialOwnerKey }: Props) {
                 aria-label="Select owner to inspect head-to-head rivalries"
                 className="rivalry-select"
                 value={activeProfile.ownerKey}
-                onChange={(e) => setSelectedKey(e.target.value)}
+                onChange={(e) => pickOwner(e.target.value)}
               >
                 {profiles.map((p) => (
                   <option key={p.ownerKey} value={p.ownerKey}>
@@ -67,7 +73,7 @@ export function RivalriesView({ profiles, initialOwnerKey }: Props) {
                 key={p.ownerKey}
                 type="button"
                 className={`rivalry-pill ${p.ownerKey === activeProfile.ownerKey ? 'active' : ''}`}
-                onClick={() => setSelectedKey(p.ownerKey)}
+                onClick={() => pickOwner(p.ownerKey)}
               >
                 <span>{p.ownerName}</span>
                 <strong>{p.totalWins}-{p.totalLosses}</strong>

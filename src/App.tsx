@@ -19,7 +19,11 @@ import {
   type LeagueHistoryData,
   type UserLeagueOption,
 } from './sleeperHistory'
-import { GreatestTeamsView } from './components/GreatestTeamsView'
+import {
+  GreatestTeamsView,
+  type FormulaPreset,
+  type TeamFilter,
+} from './components/GreatestTeamsView'
 import { ChampionsTimelineView } from './components/ChampionsTimelineView'
 import { CareerLeaderboardView } from './components/CareerLeaderboardView'
 import { RivalriesView } from './components/RivalriesView'
@@ -67,21 +71,46 @@ function readRecent(): RecentLeague[] {
   }
 }
 
-function getInitialQuery(): { league: string; view: View; ownersSub: OwnersSubView } {
-  if (typeof window === 'undefined') return { league: '', view: 'teams', ownersSub: 'leaderboard' }
+const VALID_PRESETS: FormulaPreset[] = ['balanced', 'regSeason', 'playoffMonster', 'juggernaut']
+const VALID_FILTERS: TeamFilter[] = ['all', 'champions', 'non-champions', 'worst']
+
+function getInitialQuery(): {
+  league: string
+  view: View
+  ownersSub: OwnersSubView
+  owner: string
+  preset: FormulaPreset
+  filter: TeamFilter
+} {
+  if (typeof window === 'undefined') {
+    return {
+      league: '',
+      view: 'teams',
+      ownersSub: 'leaderboard',
+      owner: '',
+      preset: 'balanced',
+      filter: 'all',
+    }
+  }
   const params = new URLSearchParams(window.location.search)
   const league = (params.get('league') || params.get('user') || '').trim()
   const rawView = (params.get('view') || '').trim()
+  const owner = (params.get('owner') || '').trim()
+  const rawPreset = (params.get('preset') || '').trim() as FormulaPreset
+  const rawFilter = (params.get('filter') || '').trim() as TeamFilter
+  const preset = VALID_PRESETS.includes(rawPreset) ? rawPreset : 'balanced'
+  const filter = VALID_FILTERS.includes(rawFilter) ? rawFilter : 'all'
+
   if (rawView === 'owners' || rawView === 'careers') {
-    return { league, view: 'owners', ownersSub: 'leaderboard' }
+    return { league, view: 'owners', ownersSub: 'leaderboard', owner, preset, filter }
   }
   if (rawView === 'rivalries') {
-    return { league, view: 'owners', ownersSub: 'rivalries' }
+    return { league, view: 'owners', ownersSub: 'rivalries', owner, preset, filter }
   }
   if (rawView === 'history' || rawView === 'champions' || rawView === 'records') {
-    return { league, view: 'history', ownersSub: 'leaderboard' }
+    return { league, view: 'history', ownersSub: 'leaderboard', owner, preset, filter }
   }
-  return { league, view: 'teams', ownersSub: 'leaderboard' }
+  return { league, view: 'teams', ownersSub: 'leaderboard', owner, preset, filter }
 }
 
 export default function App() {
@@ -89,7 +118,9 @@ export default function App() {
   const [query, setQuery] = useState(initial.league)
   const [view, setView] = useState<View>(initial.view)
   const [ownersSub, setOwnersSub] = useState<OwnersSubView>(initial.ownersSub)
-  const [rivalryFocusOwner, setRivalryFocusOwner] = useState<string>('')
+  const [rivalryFocusOwner, setRivalryFocusOwner] = useState<string>(initial.owner)
+  const [teamPreset, setTeamPreset] = useState<FormulaPreset>(initial.preset)
+  const [teamFilter, setTeamFilter] = useState<TeamFilter>(initial.filter)
   const [rawHistory, setRawHistory] = useState<LeagueHistoryData | null>(null)
   const [busy, setBusy] = useState(Boolean(initial.league))
   const [progressMsg, setProgressMsg] = useState('')
@@ -116,12 +147,40 @@ export default function App() {
 
   const changeView = (next: View) => {
     setView(next)
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href)
-      url.searchParams.set('view', next)
-      window.history.replaceState({}, '', url.toString())
-    }
   }
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    const activeLeague = rawHistory?.latestLeagueId
+    if (activeLeague) {
+      url.searchParams.set('league', activeLeague)
+      url.searchParams.delete('user')
+    }
+    const urlView = view === 'owners' && ownersSub === 'rivalries' ? 'rivalries' : view
+    if (urlView === 'teams') url.searchParams.delete('view')
+    else url.searchParams.set('view', urlView)
+
+    if (view === 'teams' && teamFilter !== 'all') url.searchParams.set('filter', teamFilter)
+    else url.searchParams.delete('filter')
+
+    if (view === 'teams' && teamFilter !== 'worst' && teamPreset !== 'balanced') {
+      url.searchParams.set('preset', teamPreset)
+    } else {
+      url.searchParams.delete('preset')
+    }
+
+    if (view === 'owners' && ownersSub === 'rivalries' && rivalryFocusOwner) {
+      url.searchParams.set('owner', rivalryFocusOwner)
+    } else {
+      url.searchParams.delete('owner')
+    }
+
+    if (includeLiveWeek) url.searchParams.set('live', '1')
+    else url.searchParams.delete('live')
+
+    window.history.replaceState({}, '', url.toString())
+  }, [rawHistory?.latestLeagueId, view, ownersSub, rivalryFocusOwner, teamPreset, teamFilter, includeLiveWeek])
 
   const recordRecent = useCallback((loaded: LeagueHistoryData) => {
     const yrs = loaded.seasons.map((s) => Number(s.league.season)).sort((a, b) => a - b)
@@ -546,7 +605,15 @@ export default function App() {
           </div>
         ) : (
           <>
-            {view === 'teams' && <GreatestTeamsView analysis={analysis} />}
+            {view === 'teams' && (
+              <GreatestTeamsView
+                analysis={analysis}
+                preset={teamPreset}
+                onPresetChange={setTeamPreset}
+                filter={teamFilter}
+                onFilterChange={setTeamFilter}
+              />
+            )}
             {view === 'owners' && (
               <div className="panel-stack">
                 <div className="subtoolbar">
@@ -567,7 +634,9 @@ export default function App() {
                     </button>
                   </div>
                   {ownersSub === 'leaderboard' && (
-                    <span className="subtoolbar-hint">Click any owner to inspect their head-to-head rivalries</span>
+                    <span className="subtoolbar-hint">
+                      Click any owner to expand season-by-season career &amp; H2H rivalries
+                    </span>
                   )}
                 </div>
 
@@ -580,7 +649,12 @@ export default function App() {
                     }}
                   />
                 ) : (
-                  <RivalriesView key={rivalryFocusOwner || 'default'} profiles={rivalries} initialOwnerKey={rivalryFocusOwner} />
+                  <RivalriesView
+                    key={rivalryFocusOwner || 'default'}
+                    profiles={rivalries}
+                    initialOwnerKey={rivalryFocusOwner}
+                    onOwnerChange={setRivalryFocusOwner}
+                  />
                 )}
               </div>
             )}

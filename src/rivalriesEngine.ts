@@ -1,3 +1,4 @@
+import { resolveOwnerId, resolveSeasonBracket, scoreMatchup } from './bracketUtils'
 import type { LeagueHistoryData, SleeperUser } from './sleeperHistory'
 
 export interface HeadToHeadMatchupSummary {
@@ -36,17 +37,6 @@ function getAvatar(u?: SleeperUser): string | null {
   if (u.metadata?.avatar) return u.metadata.avatar
   if (u.avatar) return `https://sleepercdn.com/avatars/thumbs/${u.avatar}`
   return null
-}
-
-function scoreOf(
-  m: { points: number; projected_points?: number; custom_points?: number | null },
-  useProjected = false,
-): number {
-  if (useProjected && typeof m.projected_points === 'number' && Number.isFinite(m.projected_points)) {
-    return m.projected_points
-  }
-  if (typeof m.custom_points === 'number' && Number.isFinite(m.custom_points)) return m.custom_points
-  return Number(m.points) || 0
 }
 
 export function computeRivalries(
@@ -107,9 +97,10 @@ export function computeRivalries(
     const rosterOwner = new Map<number, string>()
 
     for (const r of s.rosters) {
-      const u = r.owner_id ? userMap.get(r.owner_id) : undefined
+      const resolvedOwner = resolveOwnerId(r)
+      const u = resolvedOwner ? userMap.get(resolvedOwner) : undefined
       const name = u?.display_name?.trim() || `Owner ${r.roster_id}`
-      const key = r.owner_id || `name:${name.toLowerCase()}`
+      const key = resolvedOwner || `name:${name.toLowerCase()}`
       rosterOwner.set(r.roster_id, key)
       const prev = ownerMeta.get(key)
       if (!prev || yearNum >= prev.latestYear) {
@@ -126,7 +117,7 @@ export function computeRivalries(
       if (!includeLiveWeek && s.liveWeek != null && w === s.liveWeek) continue
       const isLiveProj = includeLiveWeek && s.liveWeek != null && w === s.liveWeek
       const ms = s.weeks[w] || []
-      if (!ms.some((m) => scoreOf(m, isLiveProj) > 0)) continue
+      if (!ms.some((m) => scoreMatchup(m, isLiveProj) > 0)) continue
       const byMatchup = new Map<number, typeof ms>()
       for (const m of ms) {
         if (m.matchup_id == null) continue
@@ -140,32 +131,22 @@ export function computeRivalries(
         const k1 = rosterOwner.get(m1.roster_id)
         const k2 = rosterOwner.get(m2.roster_id)
         if (!k1 || !k2) continue
-        const p1 = scoreOf(m1, isLiveProj)
-        const p2 = scoreOf(m2, isLiveProj)
+        const p1 = scoreMatchup(m1, isLiveProj)
+        const p2 = scoreMatchup(m2, isLiveProj)
         if (p1 === 0 && p2 === 0) continue
         recordGame(k1, k2, p1, p2, s.league.season, false)
         recordGame(k2, k1, p2, p1, s.league.season, false)
       }
     }
 
-    // Winners-bracket playoff H2H games
-    for (const bm of s.bracket) {
-      if (bm.t1 == null || bm.t2 == null) continue
-      const w = s.playoffWeekStart + (bm.r - 1)
-      if (!includeLiveWeek && s.liveWeek != null && w === s.liveWeek) continue
-      const isLiveProj = includeLiveWeek && s.liveWeek != null && w === s.liveWeek
-      const ms = s.weeks[w] || []
-      const m1 = ms.find((x) => x.roster_id === bm.t1)
-      const m2 = ms.find((x) => x.roster_id === bm.t2)
-      if (!m1 || !m2) continue
-      const k1 = rosterOwner.get(bm.t1)
-      const k2 = rosterOwner.get(bm.t2)
+    // Winners-bracket playoff H2H games (handles 1- or 2-week playoff rounds)
+    const resolvedBracket = resolveSeasonBracket(s, includeLiveWeek)
+    for (const bg of resolvedBracket.games) {
+      const k1 = rosterOwner.get(bg.t1)
+      const k2 = rosterOwner.get(bg.t2)
       if (!k1 || !k2) continue
-      const p1 = scoreOf(m1, isLiveProj)
-      const p2 = scoreOf(m2, isLiveProj)
-      if (p1 <= 0 && p2 <= 0) continue
-      recordGame(k1, k2, p1, p2, s.league.season, true)
-      recordGame(k2, k1, p2, p1, s.league.season, true)
+      recordGame(k1, k2, bg.p1, bg.p2, s.league.season, true)
+      recordGame(k2, k1, bg.p2, bg.p1, s.league.season, true)
     }
   }
 

@@ -68,7 +68,7 @@ export function LeagueRecordsView({ analysis }: Props) {
       tone: 'pos',
       title: `${records.highestWeekScore.season} W${records.highestWeekScore.week} · ${records.highestWeekScore.teamName}`,
       stat: `${fmt(records.highestWeekScore.points, 2)} pts`,
-      sub: `${records.highestWeekScore.ownerName}${records.highestWeekScore.isPlayoffs ? ' (Playoffs)' : ''}${records.highestWeekScore.oppTeamName ? ` vs ${records.highestWeekScore.oppTeamName}` : ''}`,
+      sub: `${records.highestWeekScore.ownerName}${records.highestWeekScore.isPlayoffs ? ' (Playoffs)' : ''} · ${fmtSigned(records.highestWeekScore.pctVsWeekAvg, 0)}% vs wk avg${records.highestWeekScore.oppTeamName ? ` · vs ${records.highestWeekScore.oppTeamName}` : ''}`,
     },
     records.lowestWeekScore && {
       tag: 'LOWEST SINGLE-WEEK SCORE',
@@ -76,7 +76,7 @@ export function LeagueRecordsView({ analysis }: Props) {
       tone: 'neg',
       title: `${records.lowestWeekScore.season} W${records.lowestWeekScore.week} · ${records.lowestWeekScore.teamName}`,
       stat: `${fmt(records.lowestWeekScore.points, 2)} pts`,
-      sub: `${records.lowestWeekScore.ownerName}${records.lowestWeekScore.oppTeamName ? ` vs ${records.lowestWeekScore.oppTeamName}` : ''}`,
+      sub: `${records.lowestWeekScore.ownerName}${records.lowestWeekScore.isPlayoffs ? ' (Playoffs)' : ''} · ${fmtSigned(records.lowestWeekScore.pctVsWeekAvg, 0)}% vs wk avg${records.lowestWeekScore.oppTeamName ? ` · vs ${records.lowestWeekScore.oppTeamName}` : ''}`,
     },
     records.biggestTitleBlowout && {
       tag: 'BIGGEST CHAMPIONSHIP BLOWOUT',

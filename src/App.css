@@ -425,6 +425,33 @@ h1 em { color: var(--accent-text); font-style: normal; }
 }
 .po-game-chip.w { border-color: var(--lucky-border); color: var(--ink); }
 .po-game-chip.l { border-color: var(--unlucky-border); color: var(--ink-secondary); }
+.po-game-chip.champ-chip { border-color: var(--gold-border); background: var(--gold-soft); color: var(--ink); }
+.gold-inline { color: var(--gold-text); font-weight: 700; }
+
+.career-drawer { display: flex; flex-direction: column; gap: 8px; }
+.career-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.career-drawer-head .detail-lbl { margin-bottom: 0; }
+.drawer-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  cursor: pointer;
+  font: 600 10.5px var(--mono);
+  transition: filter 0.12s ease;
+}
+.drawer-action-btn:hover { filter: brightness(1.12); }
 
 .rings-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .peak-cell { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }

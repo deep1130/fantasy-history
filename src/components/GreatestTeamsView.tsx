@@ -2,12 +2,16 @@ import { Fragment, useMemo, useState } from 'react'
 import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Search, Skull } from 'lucide-react'
 import type { LeagueHistoryAnalysis, SeasonTeamRecord } from '../historyEngine'
 
-type FormulaPreset = 'balanced' | 'regSeason' | 'playoffMonster' | 'juggernaut'
-type TeamFilter = 'all' | 'champions' | 'non-champions' | 'worst'
+export type FormulaPreset = 'balanced' | 'regSeason' | 'playoffMonster' | 'juggernaut'
+export type TeamFilter = 'all' | 'champions' | 'non-champions' | 'worst'
 type SortKey = 'score' | 'xw' | 'pfGap' | 'vsRest'
 
 interface Props {
   analysis: LeagueHistoryAnalysis
+  preset: FormulaPreset
+  onPresetChange: (next: FormulaPreset) => void
+  filter: TeamFilter
+  onFilterChange: (next: TeamFilter) => void
 }
 
 const fmt = (n: number, d = 1) =>
@@ -54,9 +58,13 @@ function presetLabel(preset: FormulaPreset, isWorst: boolean): string {
   }
 }
 
-export function GreatestTeamsView({ analysis }: Props) {
-  const [preset, setPreset] = useState<FormulaPreset>('balanced')
-  const [filter, setFilter] = useState<TeamFilter>('all')
+export function GreatestTeamsView({
+  analysis,
+  preset,
+  onPresetChange,
+  filter,
+  onFilterChange,
+}: Props) {
   const [sortBy, setSortBy] = useState<SortKey>('score')
   const [seasonFilter, setSeasonFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
@@ -104,8 +112,13 @@ export function GreatestTeamsView({ analysis }: Props) {
       : rows.slice(0, 20)
 
   const selectPreset = (next: FormulaPreset) => {
-    setPreset(next)
-    if (filter === 'worst') setFilter('all')
+    onPresetChange(next)
+    if (filter === 'worst') onFilterChange('all')
+    setSortBy('score')
+  }
+
+  const selectFilter = (next: TeamFilter) => {
+    onFilterChange(next)
     setSortBy('score')
   }
 
@@ -118,28 +131,28 @@ export function GreatestTeamsView({ analysis }: Props) {
           <button
             type="button"
             className={filter === 'all' ? 'active' : ''}
-            onClick={() => { setFilter('all'); setSortBy('score') }}
+            onClick={() => selectFilter('all')}
           >
             All ({analysis.allTeams.length})
           </button>
           <button
             type="button"
             className={filter === 'champions' ? 'active' : ''}
-            onClick={() => { setFilter('champions'); setSortBy('score') }}
+            onClick={() => selectFilter('champions')}
           >
             Champs
           </button>
           <button
             type="button"
             className={filter === 'non-champions' ? 'active' : ''}
-            onClick={() => { setFilter('non-champions'); setSortBy('score') }}
+            onClick={() => selectFilter('non-champions')}
           >
             Non-Champs
           </button>
           <button
             type="button"
             className={`danger ${filter === 'worst' ? 'active' : ''}`}
-            onClick={() => { setFilter('worst'); setSortBy('score') }}
+            onClick={() => selectFilter('worst')}
           >
             <Skull size={11} /> Worst
           </button>

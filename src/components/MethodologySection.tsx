@@ -26,11 +26,11 @@ export function MethodologySection() {
         <div className="methodology-grid">
           <div className="method-card">
             <span className="method-tag">1. EXPECTED WIN % (xW%)</span>
-            <h4>True Schedule-Free Win Rate</h4>
+            <h4>Schedule-Free &amp; Cusp-Smoothed</h4>
             <p>
-              Every week in a league with Median scoring awards 2 expected games: <strong>50% H2H All-Play</strong>{' '}
-              (fraction of the other N−1 teams you outscored) + <strong>50% Median</strong> (1.0 for finishing top half,
-              0.0 for bottom half). H2H-only leagues use 100% All-Play.
+              Every week in a Median league awards 2 expected games: <strong>50% H2H All-Play</strong> (fraction of the
+              other N−1 teams you outscored) + <strong>50% Cusp-Smoothed Median</strong> (logistic win probability
+              around the median cut, preserving zero-sum league luck). H2H-only leagues use 100% All-Play.
             </p>
           </div>
           <div className="method-card">
@@ -47,9 +47,10 @@ export function MethodologySection() {
             <span className="method-tag">3. FORMULA PRESETS (/100)</span>
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
-              <strong>Balanced:</strong> 80% Reg Rating + 20 pts for winning the Championship (+5 2nd, +2 3rd).{' '}
+              <strong>Balanced:</strong> 80% Reg Rating + smoothed podium (+20 Champ, +11 2nd, +6 3rd, +3 4th).{' '}
               <strong>Reg Season:</strong> pure 50/50 + #1 separation. <strong>Playoff Monster:</strong> 60% Reg + 40%
-              Playoffs (Title + Playoff Scoring Z-Rating). <strong>Juggernaut:</strong> 100% Scoring Z-Rating vs league.
+              Playoffs (Podium + Playoff Z-Rating, crediting Round-1 byes). <strong>Juggernaut:</strong> 100% Scoring
+              Z-Rating.
             </p>
           </div>
           <div className="method-card">
@@ -62,12 +63,13 @@ export function MethodologySection() {
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">5. CONSISTENCY &amp; PLAYOFF CLUTCH</span>
+            <span className="method-tag">5. CONSISTENCY &amp; ERA-FAIR CLUTCH</span>
             <h4>Volatility &amp; Risers vs Chokers</h4>
             <p>
-              Click any team row to inspect weekly scoring volatility (<strong>±pts/wk</strong>) and{' '}
-              <strong>Top-3 weeks</strong>. On <strong>All-Time Owners</strong>, <strong>Playoff Clutch Δ</strong>{' '}
-              compares an owner&apos;s career Winners-Bracket Playoff PPG against their Regular-Season Career PPG.
+              Click any team or owner row to inspect weekly volatility (<strong>±pts/wk</strong>) and season arcs. On{' '}
+              <strong>All-Time Owners</strong>, <strong>Playoff Clutch Δ</strong> compares each title-bracket playoff
+              week against that team&apos;s <strong>own regular-season PPG in that season</strong> (immune to lineup/era
+              changes).
             </p>
           </div>
           <div className="method-card">

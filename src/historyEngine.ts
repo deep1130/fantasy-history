@@ -1,8 +1,15 @@
+import {
+  computeSmoothMedianXw,
+  resolveOwnerId,
+  resolveSeasonBracket,
+  scoreMatchup,
+} from './bracketUtils'
 import type { LeagueHistoryData, RawSeasonPayload, SleeperUser } from './sleeperHistory'
 
 export interface PlayoffGameLog {
   round: number
   week: number
+  weeksCount: number
   points: number
   oppPoints: number
   oppTeamName: string
@@ -58,6 +65,7 @@ export interface SeasonTeamRecord {
 
   // Playoffs
   playoffFinish: number | null // 1 = Champ, 2 = 2nd, etc., null = missed or pending
+  hadFirstRoundBye: boolean
   isChampion: boolean
   isPendingPlayoffs: boolean
   playoffGames: PlayoffGameLog[]
@@ -80,6 +88,7 @@ export interface SeasonSummary {
   status: string
   nTeams: number
   hasMedian: boolean
+  regularSeasonWeeks: number
   regWeeksPlayed: number
   avgPpg: number
   champion: SeasonTeamRecord | null
@@ -124,6 +133,7 @@ export interface WeeklyScoreRecord {
   teamName: string
   ownerName: string
   points: number
+  pctVsWeekAvg: number
   oppTeamName: string | null
   oppPoints: number | null
 }
@@ -162,25 +172,12 @@ function getAvatarUrl(user?: SleeperUser): string | null {
   return null
 }
 
-function scoreFromMatchup(
-  m: { points: number; projected_points?: number; custom_points?: number | null },
-  useProjected = false,
-): number {
-  if (useProjected && typeof m.projected_points === 'number' && Number.isFinite(m.projected_points)) {
-    return m.projected_points
-  }
-  if (typeof m.custom_points === 'number' && Number.isFinite(m.custom_points)) {
-    return m.custom_points
-  }
-  return Number(m.points) || 0
-}
-
 function analyzeSeason(
   raw: RawSeasonPayload,
   weeklyExtremes: { highest: WeeklyScoreRecord | null; lowest: WeeklyScoreRecord | null },
   includeLiveWeek: boolean,
 ): SeasonSummary {
-  const { league, rosters, users, bracket, weeks, playoffWeekStart, regularSeasonWeeks, liveWeek, hasMedian } = raw
+  const { league, rosters, users, weeks, regularSeasonWeeks, liveWeek, hasMedian } = raw
   const userMap = new Map(users.map((u) => [u.user_id, u]))
 
   const regWeeks = Object.keys(weeks)
@@ -189,7 +186,7 @@ function analyzeSeason(
       if (w < 1 || w > regularSeasonWeeks) return false
       if (!includeLiveWeek && liveWeek != null && w === liveWeek) return false
       const isLiveProj = includeLiveWeek && liveWeek != null && w === liveWeek
-      return (weeks[w] || []).some((m) => scoreFromMatchup(m, isLiveProj) > 0)
+      return (weeks[w] || []).some((m) => scoreMatchup(m, isLiveProj) > 0)
     })
     .sort((a, b) => a - b)
 
@@ -220,10 +217,11 @@ function analyzeSeason(
   >()
 
   for (const r of rosters) {
-    const u = r.owner_id ? userMap.get(r.owner_id) : undefined
+    const resolvedOwner = resolveOwnerId(r)
+    const u = resolvedOwner ? userMap.get(resolvedOwner) : undefined
     const ownerName = u?.display_name?.trim() || `Owner ${r.roster_id}`
     const teamName = u?.metadata?.team_name?.trim() || ownerName
-    const ownerKey = r.owner_id || `name:${ownerName.toLowerCase()}`
+    const ownerKey = resolvedOwner || `name:${ownerName.toLowerCase()}`
     nameOfRoster.set(r.roster_id, teamName)
     accMap.set(r.roster_id, {
       rosterId: r.roster_id,
@@ -254,16 +252,35 @@ function analyzeSeason(
     const scored = ms.map((m) => ({
       rosterId: m.roster_id,
       matchupId: m.matchup_id,
-      pts: scoreFromMatchup(m, isLiveProj),
+      pts: scoreMatchup(m, isLiveProj),
     }))
     const sorted = [...scored].sort((a, b) => b.pts - a.pts)
     const n = scored.length
+    const activePts = scored.filter((s) => s.pts > 0)
+    const weekAvg =
+      activePts.length > 0 ? activePts.reduce((sum, s) => sum + s.pts, 0) / activePts.length : 0
     const medCut = Math.floor(n / 2)
     const topCut = sorted[medCut - 1]?.pts ?? 0
     const botCut = sorted[medCut]?.pts ?? 0
     const top3Cut = sorted[Math.min(2, sorted.length - 1)]?.pts ?? Infinity
 
-    for (const item of scored) {
+    const actualMedWins = scored.map((item) => {
+      if (!hasMedian || n < 2) return 0
+      if (item.pts > botCut) return 1
+      if (item.pts < topCut) return 0
+      return 0.5
+    })
+    const medTargetSum = actualMedWins.reduce<number>((sum, v) => sum + v, 0)
+    const smoothMedXw =
+      hasMedian && n >= 2
+        ? computeSmoothMedianXw(
+            scored.map((s) => s.pts),
+            medTargetSum,
+          )
+        : []
+
+    for (let idx = 0; idx < scored.length; idx++) {
+      const item = scored[idx]
       const acc = accMap.get(item.rosterId)
       if (!acc) continue
       acc.regGames += 1
@@ -290,6 +307,7 @@ function analyzeSeason(
           teamName: acc.teamName,
           ownerName: acc.ownerName,
           points: item.pts,
+          pctVsWeekAvg: weekAvg > 0 ? (item.pts / weekAvg - 1) * 100 : 0,
           oppTeamName: opp ? (nameOfRoster.get(opp.rosterId) ?? null) : null,
           oppPoints: opp ? opp.pts : null,
         }
@@ -311,19 +329,10 @@ function analyzeSeason(
       const h2hXW = (beaten + 0.5 * tied) / Math.max(1, n - 1)
 
       if (hasMedian && n >= 2) {
-        let medXW = 0
-        if (item.pts > botCut) {
-          medXW = 1
-          acc.medW += 1
-        } else if (item.pts < topCut) {
-          medXW = 0
-          acc.medL += 1
-        } else {
-          medXW = 0.5
-          acc.medW += 0.5
-          acc.medL += 0.5
-        }
-        acc.xWins += h2hXW + medXW
+        const medActual = actualMedWins[idx]
+        acc.medW += medActual
+        acc.medL += 1 - medActual
+        acc.xWins += h2hXW + smoothMedXw[idx]
         acc.xGames += 2
       } else {
         acc.xWins += h2hXW
@@ -332,106 +341,77 @@ function analyzeSeason(
     }
   }
 
-  // Playoff bracket parsing
-  const champMatch = bracket.find((b) => b.p === 1)
-  const thirdMatch = bracket.find((b) => b.p === 3)
-  const fifthMatch = bracket.find((b) => b.p === 5)
-  if (champMatch) {
-    if (champMatch.w != null && accMap.has(champMatch.w)) accMap.get(champMatch.w)!.poFinish = 1
-    if (champMatch.l != null && accMap.has(champMatch.l)) accMap.get(champMatch.l)!.poFinish = 2
+  // Playoff bracket parsing (supports 6/8-team title-path tracing, byes & 2-week rounds)
+  const resolvedBracket = resolveSeasonBracket(raw, includeLiveWeek)
+  for (const [rId, finish] of resolvedBracket.poFinishes.entries()) {
+    if (accMap.has(rId)) accMap.get(rId)!.poFinish = finish
   }
-  if (thirdMatch) {
-    if (thirdMatch.w != null && accMap.has(thirdMatch.w)) accMap.get(thirdMatch.w)!.poFinish = 3
-    if (thirdMatch.l != null && accMap.has(thirdMatch.l)) accMap.get(thirdMatch.l)!.poFinish = 4
-  }
-  if (fifthMatch) {
-    if (fifthMatch.w != null && accMap.has(fifthMatch.w)) accMap.get(fifthMatch.w)!.poFinish = 5
-    if (fifthMatch.l != null && accMap.has(fifthMatch.l)) accMap.get(fifthMatch.l)!.poFinish = 6
-  }
+  const projectedChampWinner = resolvedBracket.projectedChampWinner
 
-  let projectedChampWinner: number | null = null
+  for (const bg of resolvedBracket.games) {
+    const a1 = accMap.get(bg.t1)
+    const a2 = accMap.get(bg.t2)
+    if (!a1 || !a2) continue
 
-  for (const bm of bracket) {
-    if (bm.t1 == null || bm.t2 == null) continue
-    const w = playoffWeekStart + (bm.r - 1)
-    if (!includeLiveWeek && liveWeek != null && w === liveWeek) continue
-    const isLiveProj = includeLiveWeek && liveWeek != null && w === liveWeek
-    const ms = weeks[w] || []
-    const m1 = ms.find((x) => x.roster_id === bm.t1)
-    const m2 = ms.find((x) => x.roster_id === bm.t2)
-    if (!m1 || !m2) continue
-    const p1 = scoreFromMatchup(m1, isLiveProj)
-    const p2 = scoreFromMatchup(m2, isLiveProj)
-    if (p1 <= 0 && p2 <= 0) continue
+    a1.poGames.push({
+      round: bg.round,
+      week: bg.week,
+      weeksCount: bg.weeks.length,
+      points: bg.p1,
+      oppPoints: bg.p2,
+      oppTeamName: a2.teamName,
+      won: bg.t1Won,
+      margin: bg.p1 - bg.p2,
+      isTitlePath: bg.isTitlePath,
+      placementMatch: bg.placementMatch,
+    })
+    a2.poGames.push({
+      round: bg.round,
+      week: bg.week,
+      weeksCount: bg.weeks.length,
+      points: bg.p2,
+      oppPoints: bg.p1,
+      oppTeamName: a1.teamName,
+      won: bg.t2Won,
+      margin: bg.p2 - bg.p1,
+      isTitlePath: bg.isTitlePath,
+      placementMatch: bg.placementMatch,
+    })
 
-    const t1Won = bm.w != null ? bm.w === bm.t1 : p1 >= p2
-    const t2Won = bm.w != null ? bm.w === bm.t2 : p2 > p1
-
-    // If this placement matchup is live and not yet finalized, project its placement finish
-    if (isLiveProj && bm.w == null && bm.p != null) {
-      const winnerId = t1Won ? bm.t1 : bm.t2
-      const loserId = t1Won ? bm.t2 : bm.t1
-      if (bm.p === 1) {
-        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 1
-        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 2
-        projectedChampWinner = winnerId
-      } else if (bm.p === 3) {
-        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 3
-        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 4
-      } else if (bm.p === 5) {
-        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 5
-        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 6
-      }
-    }
-
-    const isTitlePath = bm.p == null || bm.p === 1
-    const a1 = accMap.get(bm.t1)
-    const a2 = accMap.get(bm.t2)
-    if (a1 && a2) {
-      a1.poGames.push({
-        round: bm.r,
-        week: w,
-        points: p1,
-        oppPoints: p2,
-        oppTeamName: a2.teamName,
-        won: t1Won,
-        margin: p1 - p2,
-        isTitlePath,
-        placementMatch: bm.p ?? null,
-      })
-      a2.poGames.push({
-        round: bm.r,
-        week: w,
-        points: p2,
-        oppPoints: p1,
-        oppTeamName: a1.teamName,
-        won: t2Won,
-        margin: p2 - p1,
-        isTitlePath,
-        placementMatch: bm.p ?? null,
-      })
-      if (!isLiveProj && p1 > (weeklyExtremes.highest?.points ?? -Infinity)) {
-        weeklyExtremes.highest = {
-          season: league.season,
-          week: w,
-          isPlayoffs: true,
-          teamName: a1.teamName,
-          ownerName: a1.ownerName,
-          points: p1,
-          oppTeamName: a2.teamName,
-          oppPoints: p2,
-        }
-      }
-      if (!isLiveProj && p2 > (weeklyExtremes.highest?.points ?? -Infinity)) {
-        weeklyExtremes.highest = {
-          season: league.season,
-          week: w,
-          isPlayoffs: true,
-          teamName: a2.teamName,
-          ownerName: a2.ownerName,
-          points: p2,
-          oppTeamName: a1.teamName,
-          oppPoints: p1,
+    // Check individual title-path playoff weeks symmetrically for highest AND lowest single-week scores
+    if (bg.isTitlePath && !bg.isLiveProj) {
+      for (const wk of bg.weeks) {
+        if (liveWeek != null && wk === liveWeek) continue
+        const ms = weeks[wk] || []
+        const active = ms.map((m) => scoreMatchup(m, false)).filter((p) => p > 0)
+        const wkAvg = active.length > 0 ? active.reduce((s, p) => s + p, 0) / active.length : 0
+        const m1 = ms.find((x) => x.roster_id === bg.t1)
+        const m2 = ms.find((x) => x.roster_id === bg.t2)
+        const w1 = m1 ? scoreMatchup(m1, false) : 0
+        const w2 = m2 ? scoreMatchup(m2, false) : 0
+        const candidates: Array<{ team: typeof a1; opp: typeof a2; pts: number; oppPts: number }> = [
+          { team: a1, opp: a2, pts: w1, oppPts: w2 },
+          { team: a2, opp: a1, pts: w2, oppPts: w1 },
+        ]
+        for (const c of candidates) {
+          if (c.pts <= 0) continue
+          const rec: WeeklyScoreRecord = {
+            season: league.season,
+            week: wk,
+            isPlayoffs: true,
+            teamName: c.team.teamName,
+            ownerName: c.team.ownerName,
+            points: c.pts,
+            pctVsWeekAvg: wkAvg > 0 ? (c.pts / wkAvg - 1) * 100 : 0,
+            oppTeamName: c.opp.teamName,
+            oppPoints: c.oppPts,
+          }
+          if (!weeklyExtremes.highest || c.pts > weeklyExtremes.highest.points) {
+            weeklyExtremes.highest = rec
+          }
+          if (!weeklyExtremes.lowest || c.pts < weeklyExtremes.lowest.points) {
+            weeklyExtremes.lowest = rec
+          }
         }
       }
     }
@@ -464,7 +444,8 @@ function analyzeSeason(
   const byXw = [...baseWithStrength].sort((a, b) => b.xwPct - a.xwPct)
   const byBaseDesc = [...baseWithStrength].sort((a, b) => b.baseReg - a.baseReg)
   const byBaseAsc = [...baseWithStrength].sort((a, b) => a.baseReg - b.baseReg)
-  const isPendingPlayoffs = league.status !== 'complete' && !champMatch?.w && projectedChampWinner == null
+  const hasFinalWinner = resolvedBracket.poFinishes.size > 0 && [...resolvedBracket.poFinishes.values()].includes(1)
+  const isPendingPlayoffs = league.status !== 'complete' && !hasFinalWinner && projectedChampWinner == null
 
   const teams: SeasonTeamRecord[] = baseWithStrength.map((st) => {
     const others = baseWithStrength.filter((o) => o.rosterId !== st.rosterId)
@@ -485,8 +466,10 @@ function analyzeSeason(
 
     const titleGames = st.poGames.filter((g) => g.isTitlePath).sort((a, b) => a.round - b.round)
     const titleWins = titleGames.filter((g) => g.won).length
+    const hadFirstRoundBye = resolvedBracket.byeRosters.has(st.rosterId)
+    const totalPoWeeks = titleGames.reduce((s, g) => s + Math.max(1, g.weeksCount), 0)
     const playoffPpg =
-      titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.points, 0) / titleGames.length : null
+      totalPoWeeks > 0 ? titleGames.reduce((s, g) => s + g.points, 0) / totalPoWeeks : null
     const playoffAvgMov =
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.margin, 0) / titleGames.length : null
 
@@ -510,16 +493,19 @@ function analyzeSeason(
       Math.max(0, Math.min(100, st.baseReg + 0.5 * topGap)).toFixed(1),
     )
 
-    // 2. Balanced Overall (0–100) — 80% Regular Season + 20 pts for Title (+5 Runner-Up, +2 3rd)
-    const finishPts = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
+    // 2. Balanced Overall (0–100) — 80% Regular Season + Smoothed Podium Bonus (+20 Champ, +11 Runner-Up, +6 3rd, +3 4th)
+    const finishPts =
+      st.poFinish === 1 ? 20 : st.poFinish === 2 ? 11 : st.poFinish === 3 ? 6 : st.poFinish === 4 ? 3 : 0
     const overallDominanceScore = Number((regDominanceScore * 0.8 + finishPts).toFixed(1))
     const projectedOverallIfChamp = isPendingPlayoffs
       ? Number((regDominanceScore * 0.8 + 20).toFixed(1))
       : null
 
-    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Title 20 / Final 8 / 3rd 3 + Playoff Scoring Z-Rating * 20)
-    const pmFinish = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 8 : st.poFinish === 3 ? 3 : 0
-    const poSampleWeight = titleWins >= 2 ? 1 : titleWins === 1 ? 0.65 : 0.3
+    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Podium + Playoff Scoring Z-Rating, counting R1 Bye as earned advancement)
+    const pmFinish =
+      st.poFinish === 1 ? 20 : st.poFinish === 2 ? 10 : st.poFinish === 3 ? 5 : st.poFinish === 4 ? 2 : 0
+    const effectiveAdvancements = titleWins + (hadFirstRoundBye ? 1 : 0)
+    const poSampleWeight = effectiveAdvancements >= 2 ? 1 : effectiveAdvancements === 1 ? 0.7 : 0.35
     const poZScore = playoffPpg != null ? (playoffPpg - avgPpg) / leaguePpgStdDev : 0
     const poScoringRating = Math.max(0, Math.min(100, 50 + poZScore * 20))
     const pmPerf = titleGames.length > 0 ? (poScoringRating / 100) * 20 * poSampleWeight : 0
@@ -576,6 +562,7 @@ function analyzeSeason(
       pfOverRest,
       pctOverRest,
       playoffFinish: st.poFinish,
+      hadFirstRoundBye,
       isChampion: st.poFinish === 1,
       isPendingPlayoffs,
       playoffGames: titleGames,
@@ -603,6 +590,7 @@ function analyzeSeason(
     status: league.status,
     nTeams: rosters.length,
     hasMedian,
+    regularSeasonWeeks,
     regWeeksPlayed: regWeeks.length,
     avgPpg,
     champion,
@@ -657,15 +645,28 @@ export function analyzeLeagueHistory(
     const totalRegWeeks = list.reduce((s, t) => s + t.regWeeksPlayed, 0)
     const careerPpg = totalRegWeeks > 0 ? totalPointsFor / totalRegWeeks : 0
 
-    const allPoGames = list.flatMap((t) => t.playoffGames)
-    const playoffWins = allPoGames.filter((g) => g.won).length
-    const playoffLosses = allPoGames.filter((g) => !g.won).length
+    const allPoGames = list.flatMap((t) =>
+      t.playoffGames.map((g) => ({ game: g, seasonRegPpg: t.ppg })),
+    )
+    const playoffWins = allPoGames.filter((x) => x.game.won).length
+    const playoffLosses = allPoGames.filter((x) => !x.game.won).length
+    const totalCareerPoWeeks = allPoGames.reduce((s, x) => s + Math.max(1, x.game.weeksCount), 0)
     const playoffPpg =
-      allPoGames.length > 0
-        ? allPoGames.reduce((s, g) => s + g.points, 0) / allPoGames.length
+      totalCareerPoWeeks > 0
+        ? allPoGames.reduce((s, x) => s + x.game.points, 0) / totalCareerPoWeeks
         : null
+    // Era-normalized Playoff Clutch Δ: compares each playoff week against that team's own regular-season PPG in that season
     const playoffClutchDelta =
-      playoffPpg != null && careerPpg > 0 ? Number((playoffPpg - careerPpg).toFixed(1)) : null
+      totalCareerPoWeeks > 0
+        ? Number(
+            (
+              allPoGames.reduce(
+                (s, x) => s + (x.game.points - x.seasonRegPpg * Math.max(1, x.game.weeksCount)),
+                0,
+              ) / totalCareerPoWeeks
+            ).toFixed(1),
+          )
+        : null
 
     return {
       ownerKey,
@@ -705,6 +706,13 @@ export function analyzeLeagueHistory(
   )
 
   const completedTeams = allTeams.filter((t) => !t.isPendingPlayoffs)
+  const minWeeksBySeason = new Map(
+    seasons.map((s) => [s.season, Math.min(8, Math.max(1, s.regularSeasonWeeks))]),
+  )
+  const qualifiedRegTeams = allTeams.filter(
+    (t) => !t.isPendingPlayoffs || t.regWeeksPlayed >= (minWeeksBySeason.get(t.season) ?? 8),
+  )
+  const regRecordPool = qualifiedRegTeams.length > 0 ? qualifiedRegTeams : allTeams
   const champions = completedTeams.filter((t) => t.isChampion)
   const nonChampions = completedTeams.filter((t) => !t.isChampion)
 
@@ -737,15 +745,15 @@ export function analyzeLeagueHistory(
         [...allTeams].sort((a, b) => b.regDominanceScore - a.regDominanceScore)[0] ||
         null,
       greatestRegSeason:
-        [...allTeams].sort((a, b) => b.regDominanceScore - a.regDominanceScore)[0] || null,
+        [...regRecordPool].sort((a, b) => b.regDominanceScore - a.regDominanceScore)[0] || null,
       bestNonChampion:
         [...nonChampions].sort((a, b) => b.regDominanceScore - a.regDominanceScore)[0] || null,
       weakestChampion:
         [...champions].sort((a, b) => a.regDominanceScore - b.regDominanceScore)[0] || null,
       highestXwTeam:
-        [...allTeams].sort((a, b) => b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor)[0] || null,
-      luckiestSeason: [...allTeams].sort((a, b) => b.luckDelta - a.luckDelta)[0] || null,
-      unluckiestSeason: [...allTeams].sort((a, b) => a.luckDelta - b.luckDelta)[0] || null,
+        [...regRecordPool].sort((a, b) => b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor)[0] || null,
+      luckiestSeason: [...regRecordPool].sort((a, b) => b.luckDelta - a.luckDelta)[0] || null,
+      unluckiestSeason: [...regRecordPool].sort((a, b) => a.luckDelta - b.luckDelta)[0] || null,
       highestWeekScore: weeklyExtremes.highest,
       lowestWeekScore: weeklyExtremes.lowest,
       biggestTitleBlowout: [...titleFinals].sort((a, b) => b.margin - a.margin)[0] || null,

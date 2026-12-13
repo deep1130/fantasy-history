@@ -1,3 +1,10 @@
+import {
+  readCachedCompletedSeason,
+  readCachedLeagueMeta,
+  writeCachedCompletedSeason,
+  writeCachedLeagueMeta,
+} from './seasonCache'
+
 export interface SleeperLeague {
   league_id: string
   name: string
@@ -13,6 +20,7 @@ export interface SleeperLeague {
 export interface SleeperRoster {
   roster_id: number
   owner_id: string | null
+  co_owners?: string[] | null
   settings: {
     wins?: number
     losses?: number
@@ -99,6 +107,8 @@ export interface BracketMatchup {
   w: number | null
   l: number | null
   p?: number
+  t1_from?: { w?: number; l?: number }
+  t2_from?: { w?: number; l?: number }
 }
 
 export interface NflState {
@@ -234,6 +244,11 @@ async function fetchSingleSeason(
   nflState: NflState,
   signal?: AbortSignal,
 ): Promise<RawSeasonPayload> {
+  if (league.status === 'complete') {
+    const cached = readCachedCompletedSeason(league.league_id)
+    if (cached) return cached
+  }
+
   const catchNonAbort = <T,>(fallback: T) => (err: unknown): T => {
     if (signal?.aborted) throw err
     return fallback
@@ -266,10 +281,16 @@ async function fetchSingleSeason(
   const maxPlayoffRound = Array.isArray(bracket)
     ? bracket.reduce((mx, b) => Math.max(mx, Number(b?.r) || 0), 0)
     : 0
-  const maxSeasonWeek = Math.min(
-    18,
-    maxPlayoffRound > 0 ? playoffWeekStart + maxPlayoffRound - 1 : playoffWeekStart + 2,
-  )
+  const roundType = Number(league.settings?.playoff_round_type) || 0
+  const totalPlayoffWeeks =
+    maxPlayoffRound > 0
+      ? roundType === 2
+        ? maxPlayoffRound * 2
+        : roundType === 1
+          ? maxPlayoffRound + 1
+          : maxPlayoffRound
+      : 3
+  const maxSeasonWeek = Math.min(18, playoffWeekStart + totalPlayoffWeeks - 1)
   const liveWeek =
     isCurrentSeason &&
     league.status === 'in_season' &&
@@ -393,7 +414,7 @@ async function fetchSingleSeason(
     }
   }
 
-  return {
+  const payload: RawSeasonPayload = {
     league,
     rosters: Array.isArray(rosters) ? rosters : [],
     users: Array.isArray(users) ? users : [],
@@ -405,6 +426,10 @@ async function fetchSingleSeason(
     liveWeek: liveWeek != null && weeks[liveWeek]?.length ? liveWeek : null,
     hasMedian,
   }
+  if (league.status === 'complete') {
+    writeCachedCompletedSeason(payload)
+  }
+  return payload
 }
 
 export async function loadLeagueHistory(
@@ -436,11 +461,19 @@ export async function loadLeagueHistory(
 
   while (cursor && cursor.league_id && !visited.has(cursor.league_id) && chain.length < 15) {
     visited.add(cursor.league_id)
+    if (cursor.status === 'complete') {
+      writeCachedLeagueMeta(cursor)
+    }
     if (cursor.status === 'in_season' || cursor.status === 'complete') {
       chain.push(cursor)
     }
     const prevId: string | null | undefined = cursor.previous_league_id
     if (!prevId || prevId === '0' || visited.has(prevId)) break
+    const cachedPrev = readCachedLeagueMeta(prevId)
+    if (cachedPrev) {
+      cursor = cachedPrev
+      continue
+    }
     onProgress?.(`Discovering ${Number(cursor.season) - 1} season…`)
     try {
       cursor = await getJson<SleeperLeague>(`${SLEEPER_API}/league/${prevId}`, signal)

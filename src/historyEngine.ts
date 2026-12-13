@@ -349,16 +349,40 @@ function analyzeSeason(
     if (fifthMatch.l != null && accMap.has(fifthMatch.l)) accMap.get(fifthMatch.l)!.poFinish = 6
   }
 
+  let projectedChampWinner: number | null = null
+
   for (const bm of bracket) {
     if (bm.t1 == null || bm.t2 == null) continue
     const w = playoffWeekStart + (bm.r - 1)
+    if (!includeLiveWeek && liveWeek != null && w === liveWeek) continue
+    const isLiveProj = includeLiveWeek && liveWeek != null && w === liveWeek
     const ms = weeks[w] || []
     const m1 = ms.find((x) => x.roster_id === bm.t1)
     const m2 = ms.find((x) => x.roster_id === bm.t2)
     if (!m1 || !m2) continue
-    const p1 = scoreFromMatchup(m1)
-    const p2 = scoreFromMatchup(m2)
+    const p1 = scoreFromMatchup(m1, isLiveProj)
+    const p2 = scoreFromMatchup(m2, isLiveProj)
     if (p1 <= 0 && p2 <= 0) continue
+
+    const t1Won = bm.w != null ? bm.w === bm.t1 : p1 >= p2
+    const t2Won = bm.w != null ? bm.w === bm.t2 : p2 > p1
+
+    // If this placement matchup is live and not yet finalized, project its placement finish
+    if (isLiveProj && bm.w == null && bm.p != null) {
+      const winnerId = t1Won ? bm.t1 : bm.t2
+      const loserId = t1Won ? bm.t2 : bm.t1
+      if (bm.p === 1) {
+        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 1
+        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 2
+        projectedChampWinner = winnerId
+      } else if (bm.p === 3) {
+        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 3
+        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 4
+      } else if (bm.p === 5) {
+        if (accMap.has(winnerId)) accMap.get(winnerId)!.poFinish = 5
+        if (accMap.has(loserId)) accMap.get(loserId)!.poFinish = 6
+      }
+    }
 
     const isTitlePath = bm.p == null || bm.p === 1
     const a1 = accMap.get(bm.t1)
@@ -370,7 +394,7 @@ function analyzeSeason(
         points: p1,
         oppPoints: p2,
         oppTeamName: a2.teamName,
-        won: bm.w === bm.t1,
+        won: t1Won,
         margin: p1 - p2,
         isTitlePath,
         placementMatch: bm.p ?? null,
@@ -381,12 +405,12 @@ function analyzeSeason(
         points: p2,
         oppPoints: p1,
         oppTeamName: a1.teamName,
-        won: bm.w === bm.t2,
+        won: t2Won,
         margin: p2 - p1,
         isTitlePath,
         placementMatch: bm.p ?? null,
       })
-      if (p1 > (weeklyExtremes.highest?.points ?? -Infinity)) {
+      if (!isLiveProj && p1 > (weeklyExtremes.highest?.points ?? -Infinity)) {
         weeklyExtremes.highest = {
           season: league.season,
           week: w,
@@ -398,7 +422,7 @@ function analyzeSeason(
           oppPoints: p2,
         }
       }
-      if (p2 > (weeklyExtremes.highest?.points ?? -Infinity)) {
+      if (!isLiveProj && p2 > (weeklyExtremes.highest?.points ?? -Infinity)) {
         weeklyExtremes.highest = {
           season: league.season,
           week: w,
@@ -425,7 +449,7 @@ function analyzeSeason(
   const avgPpg = baseArr.length > 0 ? baseArr.reduce((s, t) => s + t.ppg, 0) / baseArr.length : 0
   const byPpg = [...baseArr].sort((a, b) => b.ppg - a.ppg)
   const byXw = [...baseArr].sort((a, b) => b.xwPct - a.xwPct)
-  const isPendingPlayoffs = league.status !== 'complete' && !champMatch?.w
+  const isPendingPlayoffs = league.status !== 'complete' && !champMatch?.w && projectedChampWinner == null
 
   const teams: SeasonTeamRecord[] = baseArr.map((st) => {
     const others = baseArr.filter((o) => o.rosterId !== st.rosterId)

@@ -263,18 +263,25 @@ async function fetchSingleSeason(
         : fallbackWeek
 
   const currentNflWeek = Math.min(18, Math.max(1, Number(nflState.week) || 1))
+  const maxPlayoffRound = Array.isArray(bracket)
+    ? bracket.reduce((mx, b) => Math.max(mx, Number(b?.r) || 0), 0)
+    : 0
+  const maxSeasonWeek = Math.min(
+    18,
+    maxPlayoffRound > 0 ? playoffWeekStart + maxPlayoffRound - 1 : playoffWeekStart + 2,
+  )
   const liveWeek =
     isCurrentSeason &&
     league.status === 'in_season' &&
     currentNflWeek > lastScoredWeek &&
-    currentNflWeek <= regularSeasonWeeks
+    currentNflWeek <= maxSeasonWeek
       ? currentNflWeek
       : null
 
   const maxWeekToFetch =
     league.status === 'complete'
-      ? 17
-      : Math.min(17, Math.max(lastScoredWeek, liveWeek ?? 0, 1))
+      ? Math.max(17, maxSeasonWeek)
+      : Math.min(18, Math.max(lastScoredWeek, liveWeek ?? 0, 1))
 
   const weekNums = Array.from({ length: maxWeekToFetch }, (_, i) => i + 1)
   const weekResults = await Promise.all(

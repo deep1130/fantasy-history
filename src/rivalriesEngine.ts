@@ -152,6 +152,8 @@ export function computeRivalries(
     for (const bm of s.bracket) {
       if (bm.t1 == null || bm.t2 == null) continue
       const w = s.playoffWeekStart + (bm.r - 1)
+      if (!includeLiveWeek && s.liveWeek != null && w === s.liveWeek) continue
+      const isLiveProj = includeLiveWeek && s.liveWeek != null && w === s.liveWeek
       const ms = s.weeks[w] || []
       const m1 = ms.find((x) => x.roster_id === bm.t1)
       const m2 = ms.find((x) => x.roster_id === bm.t2)
@@ -159,8 +161,8 @@ export function computeRivalries(
       const k1 = rosterOwner.get(bm.t1)
       const k2 = rosterOwner.get(bm.t2)
       if (!k1 || !k2) continue
-      const p1 = scoreOf(m1)
-      const p2 = scoreOf(m2)
+      const p1 = scoreOf(m1, isLiveProj)
+      const p2 = scoreOf(m2, isLiveProj)
       if (p1 <= 0 && p2 <= 0) continue
       recordGame(k1, k2, p1, p2, s.league.season, true)
       recordGame(k2, k1, p2, p1, s.league.season, true)

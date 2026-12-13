@@ -62,10 +62,10 @@ export function MethodologySection() {
           </div>
           <div className="method-card">
             <span className="method-tag">5. CONSISTENCY &amp; PLAYOFF CLUTCH</span>
-            <h4>Floor, Volatility &amp; Risers vs Chokers</h4>
+            <h4>Volatility &amp; Risers vs Chokers</h4>
             <p>
-              Click any team row to inspect <strong>Floor/Ceiling</strong>, weekly volatility (<strong>±pts/wk</strong>),
-              and <strong>Top-3 weeks</strong>. On <strong>All-Time Owners</strong>, <strong>Playoff Clutch Δ</strong>{' '}
+              Click any team row to inspect weekly scoring volatility (<strong>±pts/wk</strong>) and{' '}
+              <strong>Top-3 weeks</strong>. On <strong>All-Time Owners</strong>, <strong>Playoff Clutch Δ</strong>{' '}
               compares an owner&apos;s career Winners-Bracket Playoff PPG against their Regular-Season Career PPG.
             </p>
           </div>

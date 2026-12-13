@@ -340,7 +340,6 @@ export function GreatestTeamsView({ analysis }: Props) {
                             <span className="detail-lbl">CONSISTENCY &amp; PROFILE</span>
                             <p>
                               <strong>{fmt(t.pointsFor, 1)} PF</strong> ({fmt(t.ppg, 2)} ± {fmt(t.scoreStdDev, 1)}/wk) ·{' '}
-                              Floor/Ceiling: <strong>{fmt(t.lowestWeek, 1)}–{fmt(t.highestWeek, 1)}</strong> ·{' '}
                               Top-3 Wks: <strong>{t.top3Weeks}/{t.regWeeksPlayed}</strong> ·{' '}
                               Luck:{' '}
                               <strong className={t.luckDelta >= 0 ? 'pos' : 'neg'}>
@@ -429,9 +428,11 @@ export function GreatestTeamsView({ analysis }: Props) {
                   <span className="m-metric-label">{colLabel}</span>
                   <strong className={`m-metric-val ${isWorst ? 'neg' : 'accent'}`}>{fmt(primaryScore, 1)}</strong>
                   <span className="m-metric-sub">
-                    {!isWorst && t.isPendingPlayoffs && t.projectedOverallIfChamp != null
-                      ? `If Champ ~${fmt(t.projectedOverallIfChamp, 0)}`
-                      : `Floor ${fmt(t.lowestWeek, 0)}`}
+                    {isWorst
+                      ? `xW ${fmt(t.expectedWinPct * 100, 1)}%`
+                      : t.isPendingPlayoffs && t.projectedOverallIfChamp != null
+                        ? `If Champ ~${fmt(t.projectedOverallIfChamp, 0)}`
+                        : `Reg ${fmt(t.regDominanceScore, 1)}`}
                   </span>
                 </div>
                 <div className="m-metric-cell">

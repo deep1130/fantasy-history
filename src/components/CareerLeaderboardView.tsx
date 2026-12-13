@@ -139,37 +139,39 @@ export function CareerLeaderboardView({ analysis }: Props) {
         {sorted.map((c, idx) => (
           <div key={c.ownerKey} className="m-card">
             <div className="m-card-top">
-              <div className="m-card-id">
-                <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
+              <div className="m-card-identity">
+                <span className={`m-card-rank ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
+                {c.avatarUrl ? (
+                  <img src={c.avatarUrl} alt="" className="avatar" />
+                ) : (
+                  <div className="avatar-fallback">{c.ownerName.charAt(0).toUpperCase()}</div>
+                )}
                 <div className="m-card-names">
                   <strong>{c.ownerName}</strong>
                   <span>{c.seasonsPlayed} seasons · {c.finalsAppearances} Finals</span>
                 </div>
               </div>
-              <div className="m-card-right">
-                {c.championships > 0 ? (
-                  <span className="pill champ"><Crown size={10} /> {c.championships}× Title</span>
-                ) : (
-                  <span className="pill neutral">0 Titles</span>
-                )}
-              </div>
+              {c.championships > 0 ? (
+                <span className="pill champ"><Crown size={10} /> {c.championships}× Title</span>
+              ) : (
+                <span className="pill neutral">0 Titles</span>
+              )}
             </div>
-            <div className="m-card-grid">
-              <div>
-                <span>CAREER W-L</span>
-                <strong>{c.totalWins}–{c.totalLosses} ({fmt(c.winPct * 100, 1)}%)</strong>
+            <div className="m-card-metrics-grid">
+              <div className="m-metric-cell highlight">
+                <span className="m-metric-label">CAREER xW%</span>
+                <strong className="m-metric-val accent">{fmt(c.expectedWinPct * 100, 1)}%</strong>
+                <span className="m-metric-sub">{fmt(c.totalExpectedWins, 1)} xW</span>
               </div>
-              <div>
-                <span>CAREER xW%</span>
-                <strong>{fmt(c.expectedWinPct * 100, 1)}%</strong>
+              <div className="m-metric-cell">
+                <span className="m-metric-label">CAREER W-L</span>
+                <strong className="m-metric-val">{c.totalWins}-{c.totalLosses}</strong>
+                <span className="m-metric-sub">{fmt(c.winPct * 100, 1)}%</span>
               </div>
-              <div>
-                <span>CAREER PPG</span>
-                <strong>{fmt(c.careerPpg, 1)}</strong>
-              </div>
-              <div>
-                <span>PEAK ({c.bestTeam.season})</span>
-                <strong>{fmt(c.bestTeam.overallDominanceScore, 1)} / 100</strong>
+              <div className="m-metric-cell">
+                <span className="m-metric-label">CAREER PPG</span>
+                <strong className="m-metric-val">{fmt(c.careerPpg, 1)}</strong>
+                <span className="m-metric-sub">Luck {fmtSigned(c.totalLuckDelta, 1)}W</span>
               </div>
             </div>
           </div>

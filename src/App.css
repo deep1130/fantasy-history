@@ -516,6 +516,25 @@ h1 em { color: var(--accent-text); font-style: normal; }
 
 /* MOBILE */
 .mobile-only { display: none; }
+.mobile-sort-bar {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.mobile-sort-lbl { font: 600 9.5px var(--mono); color: var(--muted); letter-spacing: 0.04em; flex-shrink: 0; }
+.mobile-sort-select {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12px var(--mono);
+  outline: 0;
+}
+
 .mobile-card-list { display: flex; flex-direction: column; gap: 10px; }
 .m-card {
   padding: 12px;
@@ -524,24 +543,75 @@ h1 em { color: var(--accent-text); font-style: normal; }
   background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  cursor: pointer;
 }
 .m-card.is-champ { border-color: var(--gold-border); }
-.m-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.m-card-id { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.m-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-card-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.m-card-rank { font: 700 11.5px var(--mono); color: var(--muted); min-width: 22px; }
+.m-card-rank.gold { color: var(--gold-text); }
+.m-card-rank.top { color: var(--accent-text); }
 .m-card-names { display: flex; flex-direction: column; min-width: 0; }
-.m-card-names strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-card-names strong { font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-card-names span { font: 400 10.5px var(--mono); color: var(--muted); }
-.m-card-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
-.m-card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line-subtle);
+
+.m-card-records-strip { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.m-record-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  font-family: var(--mono);
+  font-size: 10px;
 }
-.m-card-grid span { display: block; font: 600 9px var(--mono); color: var(--muted); }
-.m-card-grid strong { font: 600 12px var(--mono); color: var(--ink); }
+.m-chip-lbl { color: var(--muted); font-size: 9px; font-weight: 500; }
+.m-chip-val { color: var(--ink); font-size: 10.5px; font-weight: 600; }
+
+.m-card-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: var(--surface-raised);
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-subtle);
+}
+.m-metric-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 3px 4px; }
+.m-metric-cell.highlight {
+  background: var(--accent-soft);
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-border);
+}
+.m-metric-label { font: 600 8px var(--mono); color: var(--muted); letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-metric-val { font: 600 12px var(--mono); color: var(--ink); white-space: nowrap; line-height: 1.25; }
+.m-metric-val.accent { color: var(--accent-text); }
+.m-metric-sub { font: 400 9.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-po-drawer { padding-top: 8px; border-top: 1px solid var(--line-subtle); }
+
+/* BOARD FOOTER LEGEND (matching fantasy-expected-wins) */
+.board-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 8px 4px 0;
+  font: 500 10px var(--mono);
+  color: var(--muted);
+}
+.footer-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.dot.gold { background: var(--gold); }
+.dot.pos { background: var(--live); }
+.dot.accent { background: var(--accent); }
+.footer-meta { letter-spacing: 0.03em; }
 
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

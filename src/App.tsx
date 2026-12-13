@@ -314,7 +314,7 @@ export default function App() {
               disabled={busy || !query.trim()}
             >
               <RefreshCw size={13} className={busy ? 'spin' : ''} />
-              <span>{busy ? 'Loading…' : 'Load'}</span>
+              <span>{busy ? 'Loading…' : 'Refresh'}</span>
             </button>
           </div>
 
@@ -524,6 +524,23 @@ export default function App() {
             {view === 'champions' && <ChampionsTimelineView analysis={analysis} />}
             {view === 'careers' && <CareerLeaderboardView analysis={analysis} />}
             {view === 'records' && <LeagueRecordsView analysis={analysis} />}
+
+            <div className="board-footer">
+              <div className="footer-legend">
+                <span className="legend-item">
+                  <i className="dot gold" /> CHAMPION
+                </span>
+                <span className="legend-item">
+                  <i className="dot pos" /> IN SEASON
+                </span>
+                <span className="legend-item">
+                  <i className="dot accent" /> H2H + MEDIAN xW%
+                </span>
+              </div>
+              <div className="footer-meta">
+                {analysis.seasonsCount} SEASONS · {analysis.totalTeamSeasons} TEAM-SEASONS · SLEEPER API
+              </div>
+            </div>
           </>
         )}
       </section>

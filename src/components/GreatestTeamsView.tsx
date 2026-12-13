@@ -1,9 +1,10 @@
 import { Fragment, useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, Crown, Search, Trophy } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Search, Trophy } from 'lucide-react'
 import type { LeagueHistoryAnalysis, SeasonTeamRecord } from '../historyEngine'
 
 type RankingMode = 'overall' | 'regSeason'
 type TeamFilter = 'all' | 'champions' | 'non-champions'
+type SortKey = 'score' | 'xw' | 'pfGap' | 'vsRest'
 
 interface Props {
   analysis: LeagueHistoryAnalysis
@@ -26,6 +27,7 @@ function finishBadge(t: SeasonTeamRecord) {
 export function GreatestTeamsView({ analysis }: Props) {
   const [mode, setMode] = useState<RankingMode>('overall')
   const [filter, setFilter] = useState<TeamFilter>('all')
+  const [sortBy, setSortBy] = useState<SortKey>('score')
   const [seasonFilter, setSeasonFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
@@ -47,17 +49,26 @@ export function GreatestTeamsView({ analysis }: Props) {
     }
 
     list.sort((a, b) => {
+      if (sortBy === 'xw') return b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor
+      if (sortBy === 'pfGap') return b.ppgGapVsNext - a.ppgGapVsNext || b.pfGapVsNext - a.pfGapVsNext
+      if (sortBy === 'vsRest') return b.pctOverRest - a.pctOverRest
       if (mode === 'regSeason') {
         return b.regDominanceScore - a.regDominanceScore || b.expectedWinPct - a.expectedWinPct
       }
       return b.overallDominanceScore - a.overallDominanceScore || b.regDominanceScore - a.regDominanceScore
     })
     return list
-  }, [analysis.allTeams, mode, filter, seasonFilter, search])
+  }, [analysis.allTeams, mode, filter, sortBy, seasonFilter, search])
 
-  const visibleRows = showAll || search.trim() || seasonFilter !== 'all' || filter === 'champions'
-    ? rows
-    : rows.slice(0, 20)
+  const visibleRows =
+    showAll || search.trim() || seasonFilter !== 'all' || filter === 'champions'
+      ? rows
+      : rows.slice(0, 20)
+
+  const selectMode = (next: RankingMode) => {
+    setMode(next)
+    setSortBy('score')
+  }
 
   return (
     <div className="panel-stack">
@@ -66,14 +77,14 @@ export function GreatestTeamsView({ analysis }: Props) {
           <button
             type="button"
             className={mode === 'overall' ? 'active' : ''}
-            onClick={() => setMode('overall')}
+            onClick={() => selectMode('overall')}
           >
             <Trophy size={12} /> Overall (Reg + Playoffs)
           </button>
           <button
             type="button"
             className={mode === 'regSeason' ? 'active' : ''}
-            onClick={() => setMode('regSeason')}
+            onClick={() => selectMode('regSeason')}
           >
             Regular Season Only
           </button>
@@ -130,6 +141,24 @@ export function GreatestTeamsView({ analysis }: Props) {
         </div>
       </div>
 
+      {/* Mobile Sort Bar (matching fantasy-expected-wins) */}
+      <div className="mobile-only mobile-sort-bar">
+        <span className="mobile-sort-lbl">SORT BY</span>
+        <select
+          className="mobile-sort-select"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as SortKey)}
+          aria-label="Sort teams"
+        >
+          <option value="score">
+            {mode === 'overall' ? 'Overall Dominance (/100)' : 'Regular Season Score (/100)'}
+          </option>
+          <option value="xw">Expected Win % (xW%)</option>
+          <option value="pfGap">PF Gap vs #2 (PPG)</option>
+          <option value="vsRest">PF % vs Rest of League</option>
+        </select>
+      </div>
+
       {/* Desktop Table */}
       <div className="table-wrap desktop-only">
         <table className="data-table">
@@ -137,11 +166,19 @@ export function GreatestTeamsView({ analysis }: Props) {
             <tr>
               <th>#</th>
               <th>FRANCHISE &amp; SEASON</th>
-              <th className="num">{mode === 'overall' ? 'OVERALL' : 'REG SCORE'}</th>
+              <th className="num sortable" onClick={() => setSortBy('score')}>
+                {mode === 'overall' ? 'OVERALL' : 'REG SCORE'} <ArrowUpDown size={10} />
+              </th>
               <th className="num">RECORD</th>
-              <th className="num">xW% (GAP vs #2)</th>
-              <th className="num">PF GAP vs #2</th>
-              <th className="num">vs REST OF LG</th>
+              <th className="num sortable" onClick={() => setSortBy('xw')}>
+                xW% (GAP vs #2) <ArrowUpDown size={10} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('pfGap')}>
+                PF GAP vs #2 <ArrowUpDown size={10} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('vsRest')}>
+                vs REST OF LG <ArrowUpDown size={10} />
+              </th>
               <th>PLAYOFFS</th>
             </tr>
           </thead>
@@ -271,46 +308,112 @@ export function GreatestTeamsView({ analysis }: Props) {
         </table>
       </div>
 
-      {/* Mobile Cards */}
+      {/* Mobile Cards (matching fantasy-expected-wins) */}
       <div className="mobile-only mobile-card-list">
         {visibleRows.map((t, idx) => {
+          const rowKey = `${t.season}-${t.rosterId}`
+          const isOpen = expandedKey === rowKey
           const primaryScore = mode === 'overall' ? t.overallDominanceScore : t.regDominanceScore
           return (
-            <div key={`${t.season}-${t.rosterId}`} className={`m-card ${t.isChampion ? 'is-champ' : ''}`}>
+            <div
+              key={rowKey}
+              className={`m-card ${t.isChampion ? 'is-champ' : ''}`}
+              onClick={() => setExpandedKey(isOpen ? null : rowKey)}
+            >
               <div className="m-card-top">
-                <div className="m-card-id">
-                  <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
-                  <span className="year-tag">{t.season}</span>
+                <div className="m-card-identity">
+                  <span className={`m-card-rank ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
+                  {t.avatarUrl ? (
+                    <img src={t.avatarUrl} alt="" className="avatar" />
+                  ) : (
+                    <div className="avatar-fallback">{t.ownerName.charAt(0).toUpperCase()}</div>
+                  )}
                   <div className="m-card-names">
                     <strong>{t.teamName}</strong>
-                    <span>{t.ownerName} · {t.nTeams}T</span>
+                    <span>{t.ownerName}</span>
                   </div>
                 </div>
-                <div className="m-card-right">
-                  <strong className={`score-badge ${primaryScore >= 70 ? 'elite' : primaryScore >= 55 ? 'great' : ''}`}>
-                    {fmt(primaryScore, 1)}
+                {finishBadge(t)}
+              </div>
+
+              <div className="m-card-records-strip">
+                <span className="m-record-chip">
+                  <span className="m-chip-lbl">Season:</span>
+                  <span className="m-chip-val">{t.season}</span>
+                </span>
+                <span className="m-record-chip">
+                  <span className="m-chip-lbl">H2H:</span>
+                  <span className="m-chip-val">{t.h2hWins}-{t.h2hLosses}</span>
+                </span>
+                {t.hasMedian && (
+                  <span className="m-record-chip">
+                    <span className="m-chip-lbl">Median:</span>
+                    <span className="m-chip-val">{t.medianWins}-{t.medianLosses}</span>
+                  </span>
+                )}
+                <span className="m-record-chip">
+                  <span className="m-chip-lbl">{t.nTeams}T</span>
+                </span>
+              </div>
+
+              <div className="m-card-metrics-grid">
+                <div className="m-metric-cell highlight">
+                  <span className="m-metric-label">{mode === 'overall' ? 'OVERALL' : 'REG SCORE'}</span>
+                  <strong className="m-metric-val accent">{fmt(primaryScore, 1)}</strong>
+                  <span className="m-metric-sub">
+                    {t.isPendingPlayoffs && t.projectedOverallIfChamp != null
+                      ? `If Champ ~${fmt(t.projectedOverallIfChamp, 0)}`
+                      : mode === 'overall'
+                        ? `Reg ${fmt(t.regDominanceScore, 1)}`
+                        : `Ovr ${fmt(t.overallDominanceScore, 1)}`}
+                  </span>
+                </div>
+                <div className="m-metric-cell">
+                  <span className="m-metric-label">EXPECTED xW%</span>
+                  <strong className="m-metric-val">{fmt(t.expectedWinPct * 100, 1)}%</strong>
+                  <span className={`m-metric-sub ${t.xwGapVsNext > 0 ? 'pos' : ''}`}>
+                    #{t.xwRank} · {fmtSigned(t.xwGapVsNext, 1)}%
+                  </span>
+                </div>
+                <div className="m-metric-cell">
+                  <span className="m-metric-label">ACTUAL W-L</span>
+                  <strong className="m-metric-val">{t.actualWins}-{t.actualLosses}</strong>
+                  <span className="m-metric-sub">Luck {fmtSigned(t.luckDelta, 1)}W</span>
+                </div>
+                <div className="m-metric-cell">
+                  <span className="m-metric-label">PF GAP vs #2</span>
+                  <strong className={`m-metric-val ${t.pfGapVsNext > 0 ? 'pos' : ''}`}>
+                    {fmtSigned(t.pfGapVsNext, 0)}
                   </strong>
-                  {finishBadge(t)}
+                  <span className="m-metric-sub">{fmtSigned(t.ppgGapVsNext, 1)}/wk</span>
+                </div>
+                <div className="m-metric-cell">
+                  <span className="m-metric-label">vs REST OF LG</span>
+                  <strong className={`m-metric-val ${t.pctOverRest > 0 ? 'pos' : 'neg'}`}>
+                    {fmtSigned(t.pctOverRest, 1)}%
+                  </strong>
+                  <span className="m-metric-sub">{fmtSigned(t.pfOverRest, 0)} pts</span>
+                </div>
+                <div className="m-metric-cell">
+                  <span className="m-metric-label">POINTS FOR</span>
+                  <strong className="m-metric-val">{fmt(t.pointsFor, 0)}</strong>
+                  <span className="m-metric-sub">#{t.pfRank} · {fmt(t.ppg, 1)}/wk</span>
                 </div>
               </div>
-              <div className="m-card-grid">
-                <div>
-                  <span>RECORD</span>
-                  <strong>{t.actualWins}–{t.actualLosses}</strong>
+
+              {isOpen && t.playoffGames.length > 0 && (
+                <div className="m-po-drawer">
+                  <span className="detail-lbl">PLAYOFF LOG</span>
+                  <div className="po-log-chips">
+                    {t.playoffGames.map((g) => (
+                      <span key={`${g.round}-${g.week}`} className={`po-game-chip ${g.won ? 'w' : 'l'}`}>
+                        W{g.week} {g.placementMatch === 1 ? 'FINAL' : `R${g.round}`}:{' '}
+                        <strong>{g.won ? 'W' : 'L'}</strong> {fmt(g.points, 1)}–{fmt(g.oppPoints, 1)} ({fmtSigned(g.margin, 1)})
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <span>xW% (GAP)</span>
-                  <strong>{fmt(t.expectedWinPct * 100, 1)}% ({fmtSigned(t.xwGapVsNext, 1)}%)</strong>
-                </div>
-                <div>
-                  <span>PF vs #2</span>
-                  <strong className={t.pfGapVsNext > 0 ? 'pos' : ''}>{fmtSigned(t.pfGapVsNext, 0)} ({fmtSigned(t.ppgGapVsNext, 1)}/wk)</strong>
-                </div>
-                <div>
-                  <span>vs REST</span>
-                  <strong className={t.pctOverRest > 0 ? 'pos' : 'neg'}>{fmtSigned(t.pctOverRest, 1)}% ({fmt(t.ppg, 1)}/wk)</strong>
-                </div>
-              </div>
+              )}
             </div>
           )
         })}

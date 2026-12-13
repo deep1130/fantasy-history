@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, TrendingUp } from 'lucide-react'
 
 export function MethodologySection() {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
 
   return (
     <section className="methodology-box">

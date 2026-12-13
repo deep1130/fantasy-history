@@ -4,6 +4,7 @@ import type { OwnerRivalryProfile } from '../rivalriesEngine'
 
 interface Props {
   profiles: OwnerRivalryProfile[]
+  initialOwnerKey?: string
 }
 
 const fmt = (n: number, d = 1) =>
@@ -11,15 +12,17 @@ const fmt = (n: number, d = 1) =>
 
 const fmtSigned = (n: number, d = 1) => `${n >= 0 ? '+' : ''}${fmt(n, d)}`
 
-export function RivalriesView({ profiles }: Props) {
-  const [selectedKey, setSelectedKey] = useState<string>('')
+export function RivalriesView({ profiles, initialOwnerKey }: Props) {
+  const [selectedKey, setSelectedKey] = useState<string>(initialOwnerKey || '')
+
+  const effectiveKey = selectedKey || initialOwnerKey || ''
 
   const activeProfile = useMemo(() => {
-    if (selectedKey && profiles.some((p) => p.ownerKey === selectedKey)) {
-      return profiles.find((p) => p.ownerKey === selectedKey) || null
+    if (effectiveKey && profiles.some((p) => p.ownerKey === effectiveKey)) {
+      return profiles.find((p) => p.ownerKey === effectiveKey) || null
     }
     return profiles[0] || null
-  }, [profiles, selectedKey])
+  }, [profiles, effectiveKey])
 
   if (!activeProfile) {
     return (

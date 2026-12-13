@@ -34,21 +34,22 @@ export function MethodologySection() {
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">2. GAP vs #2 &amp; REST OF LEAGUE</span>
-            <h4>Normalized Across League Sizes &amp; Eras</h4>
+            <span className="method-tag">2. FORMAT-FREE GAP &amp; Z-SCORE</span>
+            <h4>Normalized Across Scoring &amp; League Sizes</h4>
             <p>
-              To compare 12-team and 14-team seasons fairly, every team is graded on how far they separated from their
-              own league: <strong>PF % above the rest of the league average</strong>, <strong>PPG gap over #2</strong>,
-              and <strong>xW% gap over #2</strong>. Teams that sweep #1 in both earn full separation credit.
+              Every team&apos;s scoring dominance blends <strong>PF % over the rest of the league</strong> with{' '}
+              <strong>league Z-score (standard deviations above mean)</strong>, and grades <strong>PPG gap over #2</strong>{' '}
+              as a <strong>% of league average PPG</strong>—making Standard, PPR, Superflex, and 10T–14T eras directly
+              comparable.
             </p>
           </div>
           <div className="method-card">
             <span className="method-tag">3. FORMULA PRESETS (/100)</span>
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
-              <strong>Balanced:</strong> 80% Reg (32.5% xW%, 20% xW Gap, 25% PF% vs Rest, 22.5% PPG Gap) + 20% "Just
-              Win" Playoffs (18 Title + max 2 MOV). <strong>Playoff Monster:</strong> 60% Reg + 40% Playoffs (Title + PO
-              PPG &amp; MOV). <strong>Juggernaut:</strong> 45% Field + 35% PPG Gap + 20% xW%.
+              <strong>Balanced:</strong> 80% Reg (xW%, xW Gap, Field Z+%, % PPG Gap) + 20% &quot;Just Win&quot; Playoffs
+              (18 Title + max 2 MOV). <strong>Playoff Monster:</strong> 60% Reg + 40% Playoffs (weighted by playoff wins
+              to guard against 1-game flukes). <strong>Juggernaut:</strong> 45% Field + 35% % PPG Gap + 20% xW%.
             </p>
           </div>
           <div className="method-card">

@@ -6,6 +6,7 @@ type CareerSort = 'titles' | 'xwPct' | 'winPct' | 'ppg' | 'clutch' | 'peak' | 'l
 
 interface Props {
   analysis: LeagueHistoryAnalysis
+  onInspectRivalries?: (ownerKey: string) => void
 }
 
 const fmt = (n: number, d = 1) =>
@@ -13,7 +14,7 @@ const fmt = (n: number, d = 1) =>
 
 const fmtSigned = (n: number, d = 1) => `${n >= 0 ? '+' : ''}${fmt(n, d)}`
 
-export function CareerLeaderboardView({ analysis }: Props) {
+export function CareerLeaderboardView({ analysis, onInspectRivalries }: Props) {
   const [sortBy, setSortBy] = useState<CareerSort>('titles')
 
   const sorted = useMemo(() => {
@@ -74,7 +75,12 @@ export function CareerLeaderboardView({ analysis }: Props) {
           </thead>
           <tbody>
             {sorted.map((c, idx) => (
-              <tr key={c.ownerKey}>
+              <tr
+                key={c.ownerKey}
+                className={onInspectRivalries ? 'clickable-row' : ''}
+                onClick={() => onInspectRivalries?.(c.ownerKey)}
+                title={onInspectRivalries ? `Click to view ${c.ownerName}'s H2H rivalries` : undefined}
+              >
                 <td className="rank-cell">
                   <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                 </td>
@@ -150,7 +156,11 @@ export function CareerLeaderboardView({ analysis }: Props) {
 
       <div className="mobile-only mobile-card-list">
         {sorted.map((c, idx) => (
-          <div key={c.ownerKey} className="m-card">
+          <div
+            key={c.ownerKey}
+            className="m-card"
+            onClick={() => onInspectRivalries?.(c.ownerKey)}
+          >
             <div className="m-card-top">
               <div className="m-card-identity">
                 <span className={`m-card-rank ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>

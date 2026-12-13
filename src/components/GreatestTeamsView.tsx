@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Flame, Search, Skull, Trophy, Zap } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Crown, Search, Skull } from 'lucide-react'
 import type { LeagueHistoryAnalysis, SeasonTeamRecord } from '../historyEngine'
 
 type FormulaPreset = 'balanced' | 'regSeason' | 'playoffMonster' | 'juggernaut'
@@ -114,37 +114,6 @@ export function GreatestTeamsView({ analysis }: Props) {
   return (
     <div className="panel-stack">
       <div className="subtoolbar">
-        <div className="pill-group" role="group" aria-label="Formula preset">
-          <button
-            type="button"
-            className={!isWorst && preset === 'balanced' ? 'active' : ''}
-            onClick={() => selectPreset('balanced')}
-          >
-            <Trophy size={11} /> Balanced
-          </button>
-          <button
-            type="button"
-            className={!isWorst && preset === 'regSeason' ? 'active' : ''}
-            onClick={() => selectPreset('regSeason')}
-          >
-            Reg Season
-          </button>
-          <button
-            type="button"
-            className={!isWorst && preset === 'playoffMonster' ? 'active' : ''}
-            onClick={() => selectPreset('playoffMonster')}
-          >
-            <Flame size={11} /> Playoff Monster
-          </button>
-          <button
-            type="button"
-            className={!isWorst && preset === 'juggernaut' ? 'active' : ''}
-            onClick={() => selectPreset('juggernaut')}
-          >
-            <Zap size={11} /> Juggernaut
-          </button>
-        </div>
-
         <div className="pill-group" role="group" aria-label="Team filter">
           <button
             type="button"
@@ -158,7 +127,7 @@ export function GreatestTeamsView({ analysis }: Props) {
             className={filter === 'champions' ? 'active' : ''}
             onClick={() => { setFilter('champions'); setSortBy('score') }}
           >
-            Champions
+            Champs
           </button>
           <button
             type="button"
@@ -172,11 +141,25 @@ export function GreatestTeamsView({ analysis }: Props) {
             className={`danger ${filter === 'worst' ? 'active' : ''}`}
             onClick={() => { setFilter('worst'); setSortBy('score') }}
           >
-            <Skull size={11} /> Worst Ever
+            <Skull size={11} /> Worst
           </button>
         </div>
 
         <div className="subtoolbar-right">
+          {!isWorst && (
+            <select
+              className="season-select preset-select"
+              value={preset}
+              onChange={(e) => selectPreset(e.target.value as FormulaPreset)}
+              aria-label="Ranking formula preset"
+            >
+              <option value="balanced">Formula: Balanced</option>
+              <option value="regSeason">Formula: Reg Season</option>
+              <option value="playoffMonster">Formula: Playoff Monster</option>
+              <option value="juggernaut">Formula: Juggernaut</option>
+            </select>
+          )}
+
           <select
             className="season-select"
             value={seasonFilter}

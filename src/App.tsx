@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Award,
   Check,
   CircleAlert,
   Clock3,
@@ -28,7 +27,8 @@ import { LeagueRecordsView } from './components/LeagueRecordsView'
 import { MethodologySection } from './components/MethodologySection'
 import './App.css'
 
-type View = 'greatest' | 'champions' | 'careers' | 'rivalries' | 'records'
+type View = 'teams' | 'owners' | 'history'
+type OwnersSubView = 'leaderboard' | 'rivalries'
 
 interface RecentLeague {
   id: string
@@ -67,21 +67,29 @@ function readRecent(): RecentLeague[] {
   }
 }
 
-function getInitialQuery(): { league: string; view: View } {
-  if (typeof window === 'undefined') return { league: '', view: 'greatest' }
+function getInitialQuery(): { league: string; view: View; ownersSub: OwnersSubView } {
+  if (typeof window === 'undefined') return { league: '', view: 'teams', ownersSub: 'leaderboard' }
   const params = new URLSearchParams(window.location.search)
   const league = (params.get('league') || params.get('user') || '').trim()
   const rawView = (params.get('view') || '').trim()
-  const view: View = ['greatest', 'champions', 'careers', 'rivalries', 'records'].includes(rawView)
-    ? (rawView as View)
-    : 'greatest'
-  return { league, view }
+  if (rawView === 'owners' || rawView === 'careers') {
+    return { league, view: 'owners', ownersSub: 'leaderboard' }
+  }
+  if (rawView === 'rivalries') {
+    return { league, view: 'owners', ownersSub: 'rivalries' }
+  }
+  if (rawView === 'history' || rawView === 'champions' || rawView === 'records') {
+    return { league, view: 'history', ownersSub: 'leaderboard' }
+  }
+  return { league, view: 'teams', ownersSub: 'leaderboard' }
 }
 
 export default function App() {
   const initial = useMemo(getInitialQuery, [])
   const [query, setQuery] = useState(initial.league)
   const [view, setView] = useState<View>(initial.view)
+  const [ownersSub, setOwnersSub] = useState<OwnersSubView>(initial.ownersSub)
+  const [rivalryFocusOwner, setRivalryFocusOwner] = useState<string>('')
   const [rawHistory, setRawHistory] = useState<LeagueHistoryData | null>(null)
   const [busy, setBusy] = useState(Boolean(initial.league))
   const [progressMsg, setProgressMsg] = useState('')
@@ -469,11 +477,9 @@ export default function App() {
           <div>
             <div className="eyebrow-row">
               <p className="eyebrow">
-                {view === 'greatest' && 'ALL-TIME TEAM RANKINGS'}
-                {view === 'champions' && 'YEAR-BY-YEAR CHAMPIONS WALL'}
-                {view === 'careers' && 'FRANCHISE OWNER CAREERS'}
-                {view === 'rivalries' && 'HEAD-TO-HEAD ALL-TIME LEDGER'}
-                {view === 'records' && 'HALL OF FAME & INFAMY'}
+                {view === 'teams' && 'ALL-TIME TEAM RANKINGS'}
+                {view === 'owners' && (ownersSub === 'rivalries' ? 'HEAD-TO-HEAD RIVALRIES' : 'FRANCHISE OWNER CAREERS')}
+                {view === 'history' && 'CHAMPIONS & RECORD BOOK'}
                 <span>·</span> {analysis ? `${analysis.seasonSpan}` : 'FANTASY HISTORY'}
               </p>
               {rawHistory?.liveWeekInfo && (
@@ -492,54 +498,36 @@ export default function App() {
               )}
             </div>
             <h2>
-              {view === 'greatest' && 'Greatest Teams in League History'}
-              {view === 'champions' && 'Championship Timeline'}
-              {view === 'careers' && 'All-Time Owner Leaderboard'}
-              {view === 'rivalries' && 'All-Time Head-to-Head Rivalries'}
-              {view === 'records' && 'All-Time League Records'}
+              {view === 'teams' && 'Greatest Teams in League History'}
+              {view === 'owners' && (ownersSub === 'rivalries' ? 'Head-to-Head Rivalries' : 'All-Time Owners')}
+              {view === 'history' && 'Champions & All-Time Records'}
             </h2>
           </div>
 
           <div className="view-tabs" role="tablist">
             <button
               type="button"
-              className={view === 'greatest' ? 'selected' : ''}
-              onClick={() => changeView('greatest')}
+              className={view === 'teams' ? 'selected' : ''}
+              onClick={() => changeView('teams')}
             >
               <Trophy size={12} />
-              <span>Greatest Teams</span>
+              <span>Teams</span>
             </button>
             <button
               type="button"
-              className={view === 'champions' ? 'selected' : ''}
-              onClick={() => changeView('champions')}
-            >
-              <Crown size={12} />
-              <span>Champions</span>
-            </button>
-            <button
-              type="button"
-              className={view === 'careers' ? 'selected' : ''}
-              onClick={() => changeView('careers')}
+              className={view === 'owners' ? 'selected' : ''}
+              onClick={() => changeView('owners')}
             >
               <Users size={12} />
-              <span>All-Time Owners</span>
+              <span>Owners</span>
             </button>
             <button
               type="button"
-              className={view === 'rivalries' ? 'selected' : ''}
-              onClick={() => changeView('rivalries')}
+              className={view === 'history' ? 'selected' : ''}
+              onClick={() => changeView('history')}
             >
-              <Swords size={12} />
-              <span>Rivalries</span>
-            </button>
-            <button
-              type="button"
-              className={view === 'records' ? 'selected' : ''}
-              onClick={() => changeView('records')}
-            >
-              <Award size={12} />
-              <span>Records</span>
+              <Crown size={12} />
+              <span>History</span>
             </button>
           </div>
         </div>
@@ -558,11 +546,54 @@ export default function App() {
           </div>
         ) : (
           <>
-            {view === 'greatest' && <GreatestTeamsView analysis={analysis} />}
-            {view === 'champions' && <ChampionsTimelineView analysis={analysis} />}
-            {view === 'careers' && <CareerLeaderboardView analysis={analysis} />}
-            {view === 'rivalries' && <RivalriesView profiles={rivalries} />}
-            {view === 'records' && <LeagueRecordsView analysis={analysis} />}
+            {view === 'teams' && <GreatestTeamsView analysis={analysis} />}
+            {view === 'owners' && (
+              <div className="panel-stack">
+                <div className="subtoolbar">
+                  <div className="pill-group" role="group" aria-label="Owner view">
+                    <button
+                      type="button"
+                      className={ownersSub === 'leaderboard' ? 'active' : ''}
+                      onClick={() => setOwnersSub('leaderboard')}
+                    >
+                      <Users size={11} /> Leaderboard
+                    </button>
+                    <button
+                      type="button"
+                      className={ownersSub === 'rivalries' ? 'active' : ''}
+                      onClick={() => setOwnersSub('rivalries')}
+                    >
+                      <Swords size={11} /> H2H Rivalries
+                    </button>
+                  </div>
+                  {ownersSub === 'leaderboard' && (
+                    <span className="subtoolbar-hint">Click any owner to inspect their head-to-head rivalries</span>
+                  )}
+                </div>
+
+                {ownersSub === 'leaderboard' ? (
+                  <CareerLeaderboardView
+                    analysis={analysis}
+                    onInspectRivalries={(ownerKey) => {
+                      setRivalryFocusOwner(ownerKey)
+                      setOwnersSub('rivalries')
+                    }}
+                  />
+                ) : (
+                  <RivalriesView key={rivalryFocusOwner || 'default'} profiles={rivalries} initialOwnerKey={rivalryFocusOwner} />
+                )}
+              </div>
+            )}
+            {view === 'history' && (
+              <div className="history-combined">
+                <ChampionsTimelineView analysis={analysis} />
+                <div className="history-section-divider">
+                  <p className="eyebrow">HALL OF FAME &amp; INFAMY</p>
+                  <h3>All-Time League Records</h3>
+                </div>
+                <LeagueRecordsView analysis={analysis} />
+              </div>
+            )}
 
             <div className="board-footer">
               <div className="footer-legend">

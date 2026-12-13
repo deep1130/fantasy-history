@@ -78,6 +78,11 @@ export function GreatestTeamsView({
     if (filter === 'champions') list = list.filter((t) => t.isChampion)
     if (filter === 'non-champions') list = list.filter((t) => !t.isChampion && !t.isPendingPlayoffs)
     if (seasonFilter !== 'all') list = list.filter((t) => t.season === seasonFilter)
+    if (filter === 'worst') {
+      const nonPo = list.filter((t) => t.playoffFinish == null)
+      const completedNonPo = nonPo.filter((t) => !t.isPendingPlayoffs)
+      list = completedNonPo.length > 0 ? completedNonPo : nonPo
+    }
     if (search.trim()) {
       const q = search.toLowerCase()
       list = list.filter(

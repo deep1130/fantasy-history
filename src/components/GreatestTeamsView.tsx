@@ -40,14 +40,14 @@ function getPresetScore(t: SeasonTeamRecord, preset: FormulaPreset, isWorst: boo
 }
 
 function presetLabel(preset: FormulaPreset, isWorst: boolean): string {
-  if (isWorst) return 'SHAME SCORE'
+  if (isWorst) return 'REG RATING'
   switch (preset) {
     case 'regSeason':
-      return 'REG SCORE'
+      return 'REG RATING'
     case 'playoffMonster':
       return 'PO MONSTER'
     case 'juggernaut':
-      return 'JUGGERNAUT'
+      return 'SCORING'
     case 'balanced':
     default:
       return 'OVERALL'
@@ -85,7 +85,7 @@ export function GreatestTeamsView({ analysis }: Props) {
         if (sortBy === 'xw') return a.expectedWinPct - b.expectedWinPct
         if (sortBy === 'pfGap') return a.ppgGapVsNext - b.ppgGapVsNext
         if (sortBy === 'vsRest') return a.pctOverRest - b.pctOverRest
-        return b.worstTeamScore - a.worstTeamScore || a.expectedWinPct - b.expectedWinPct
+        return a.regDominanceScore - b.regDominanceScore || a.expectedWinPct - b.expectedWinPct
       }
       if (sortBy === 'xw') return b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor
       if (sortBy === 'pfGap') return b.ppgGapVsNext - a.ppgGapVsNext || b.pfGapVsNext - a.pfGapVsNext
@@ -231,8 +231,8 @@ export function GreatestTeamsView({ analysis }: Props) {
               const isOpen = expandedKey === rowKey
               const primaryScore = getPresetScore(t, preset, isWorst)
               const scoreClass = isWorst
-                ? primaryScore >= 60 ? 'bad' : ''
-                : primaryScore >= 70 ? 'elite' : primaryScore >= 55 ? 'great' : ''
+                ? primaryScore <= 30 ? 'bad' : ''
+                : primaryScore >= 85 ? 'elite' : primaryScore >= 72 ? 'great' : ''
               return (
                 <Fragment key={rowKey}>
                   <tr

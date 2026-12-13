@@ -471,7 +471,6 @@ function analyzeSeason(
     const refXw = xwRank === 1 ? (byXw[1]?.xwPct ?? st.xwPct) : (byXw[0]?.xwPct ?? st.xwPct)
 
     const ppgGapVsNext = st.ppg - refPpg
-    const ppgGapPct = restAvgPpg > 0 ? (ppgGapVsNext / restAvgPpg) * 100 : 0
     const pfGapVsNext = st.pf - refPf
     const xwGapVsNext = (st.xwPct - refXw) * 100
 
@@ -481,12 +480,8 @@ function analyzeSeason(
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.points, 0) / titleGames.length : null
     const playoffAvgMov =
       titleGames.length > 0 ? titleGames.reduce((s, g) => s + g.margin, 0) / titleGames.length : null
-    const poPctOverRest =
-      playoffPpg != null && restAvgPpg > 0 ? (playoffPpg / restAvgPpg - 1) * 100 : 0
-    const poMovPct =
-      playoffAvgMov != null && restAvgPpg > 0 ? (playoffAvgMov / restAvgPpg) * 100 : 0
 
-    // Weekly consistency & floor
+    // Weekly consistency & extremes
     const variance =
       st.weeklyPts.length > 1
         ? st.weeklyPts.reduce((sum, p) => sum + (p - st.ppg) ** 2, 0) / st.weeklyPts.length
@@ -495,62 +490,32 @@ function analyzeSeason(
     const lowestWeek = st.weeklyPts.length > 0 ? Math.min(...st.weeklyPts) : 0
     const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
 
-    // 1. Regular Season Dominance (/100) — scoring-format independent & Z-score adjusted:
-    // xW% (26/80) + xW% Gap vs #2 (16/80) + Field Separation (% over rest + Z-score, 20/80) + % PPG Gap vs #2 (18/80)
-    const fieldNorm = Math.max(0, Math.min(1, 0.5 * (pctOverRest / 21) + 0.5 * (pfZScore / 2.15)))
-    const gapNorm = ppgGapPct > 0 ? Math.min(1, ppgGapPct / 9.1) : 0
+    // 1. Regular Season Rating (0–100, 50 = league average):
+    // Clean 50/50 split of Expected Win % (0–100) and Scoring Z-Rating (50 + 20 * PPG Z-Score)
+    const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
+    const scoringRating = Math.max(0, Math.min(100, 50 + pfZScore * 20))
+    const regDominanceScore = Number((0.5 * xwRating + 0.5 * scoringRating).toFixed(1))
 
-    const xwPart = Math.max(0, Math.min(26, ((st.xwPct - 0.5) / 0.36) * 26))
-    const xwGapPart = xwGapVsNext > 0 ? Math.min(16, (xwGapVsNext / 20.1) * 16) : 0
-    const fieldPart = fieldNorm * 20
-    const pfGapPart = gapNorm * 18
-    const reg80 = xwPart + xwGapPart + fieldPart + pfGapPart
-    const regDominanceScore = Number(((reg80 / 80) * 100).toFixed(1))
+    // 2. Balanced Overall (0–100) — 80% Regular Season + 20 pts for Title (+5 Runner-Up, +2 3rd)
+    const finishPts = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
+    const overallDominanceScore = Number((regDominanceScore * 0.8 + finishPts).toFixed(1))
+    const projectedOverallIfChamp = isPendingPlayoffs
+      ? Number((regDominanceScore * 0.8 + 20).toFixed(1))
+      : null
 
-    // 2. Balanced Overall (/100) — 80% Reg + 20% "Just Win" Playoffs (18 Title + max 2 format-normalized MOV)
-    const finishPts = st.poFinish === 1 ? 18 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
-    const poBonus =
-      st.poFinish === 1 && titleGames.length > 0
-        ? Math.max(0, Math.min(2, (poMovPct / 45) * 2))
-        : 0
-    const overallDominanceScore = Number((reg80 + finishPts + poBonus).toFixed(1))
-    const projectedOverallIfChamp = isPendingPlayoffs ? Number((reg80 + 19).toFixed(1)) : null
-
-    // 3. Playoff Monster (/100) — 60% Reg + 40% Playoffs, weighted by playoff wins to guard against 1-game flukes
+    // 3. Playoff Monster (0–100) — 60% Reg + 40% Playoffs (Title 20 / Final 8 / 3rd 3 + Playoff Scoring Z-Rating * 20)
     const pmFinish = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 8 : st.poFinish === 3 ? 3 : 0
     const poSampleWeight = titleWins >= 2 ? 1 : titleWins === 1 ? 0.65 : 0.3
-    const pmPerf =
-      titleGames.length > 0
-        ? (Math.max(0, Math.min(10, (poPctOverRest / 55) * 10)) +
-            Math.max(0, Math.min(10, (poMovPct / 45) * 10))) *
-          poSampleWeight
-        : 0
+    const poZScore = playoffPpg != null ? (playoffPpg - avgPpg) / leaguePpgStdDev : 0
+    const poScoringRating = Math.max(0, Math.min(100, 50 + poZScore * 20))
+    const pmPerf = titleGames.length > 0 ? (poScoringRating / 100) * 20 * poSampleWeight : 0
     const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
 
-    // 4. Pure Scoring Juggernaut (/100) — 45% Field Separation (Z + %) + 35% % PPG Gap vs #2 + 20% xW%
-    const juggField = fieldNorm * 45
-    const juggGap = gapNorm * 35
-    const juggXw = Math.max(0, Math.min(20, ((st.xwPct - 0.5) / 0.36) * 20))
-    const juggernautScore = Number((juggField + juggGap + juggXw).toFixed(1))
+    // 4. Pure Scoring Juggernaut (0–100) — 100% Scoring Z-Rating vs league
+    const juggernautScore = Number(scoringRating.toFixed(1))
 
-    // 5. Hall of Shame / Worst Team Score (/100) — mirror of Greatest Teams:
-    // Below-50% xW% (30) + Below-Field Z+% (25) + Dead-Last % PPG Gap (15) + Dead-Last xW% Gap (15) + Below-50% Record (15)
-    const totGames = st.actualWins + st.actualLosses + st.h2hT
-    const actualWinPct = totGames > 0 ? (st.actualWins + 0.5 * st.h2hT) / totGames : 0.5
-    const nTeamsCount = baseArr.length
-    const secondLastPpg = nTeamsCount >= 2 ? byPpg[nTeamsCount - 2].ppg : st.ppg
-    const secondLastXw = nTeamsCount >= 2 ? byXw[nTeamsCount - 2].xwPct : st.xwPct
-    const lastPpgDeficitPct =
-      pfRank === nTeamsCount && restAvgPpg > 0 ? ((secondLastPpg - st.ppg) / restAvgPpg) * 100 : 0
-    const lastXwDeficit = xwRank === nTeamsCount ? (secondLastXw - st.xwPct) * 100 : 0
-
-    const badXw = Math.max(0, Math.min(30, ((0.5 - st.xwPct) / 0.4) * 30))
-    const badFieldNorm = Math.max(0, Math.min(1, 0.5 * (-pctOverRest / 30) + 0.5 * (-pfZScore / 2.25)))
-    const badField = badFieldNorm * 25
-    const badPfGap = lastPpgDeficitPct > 0 ? Math.min(15, (lastPpgDeficitPct / 9.1) * 15) : 0
-    const badXwGap = lastXwDeficit > 0 ? Math.min(15, (lastXwDeficit / 18) * 15) : 0
-    const badRec = Math.max(0, Math.min(15, ((0.5 - actualWinPct) / 0.42) * 15))
-    const worstTeamScore = Number((badXw + badField + badPfGap + badXwGap + badRec).toFixed(1))
+    // 5. Worst Team Score — exact same Regular Season 0–100 rating (lower = worse; 50 = avg)
+    const worstTeamScore = regDominanceScore
 
     return {
       season: league.season,

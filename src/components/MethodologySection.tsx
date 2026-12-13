@@ -34,32 +34,31 @@ export function MethodologySection() {
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">2. FORMAT-FREE GAP &amp; Z-SCORE</span>
-            <h4>Normalized Across Scoring &amp; League Sizes</h4>
+            <span className="method-tag">2. 50/50 REGULAR SEASON RATING (0–100)</span>
+            <h4>50 = League Average · Zero Magic Cutoffs</h4>
             <p>
-              Every team&apos;s scoring dominance blends <strong>PF % over the rest of the league</strong> with{' '}
-              <strong>league Z-score (standard deviations above mean)</strong>, and grades <strong>PPG gap over #2</strong>{' '}
-              as a <strong>% of league average PPG</strong>—making Standard, PPR, Superflex, and 10T–14T eras directly
-              comparable.
+              Regular Season Rating is an exact <strong>50/50 split</strong> of <strong>Expected Win % (0–100)</strong>{' '}
+              and <strong>Scoring Z-Rating</strong> (<code>50 + 20 × PPG Z-Score</code>). Both metrics are scale-free,
+              so Standard, PPR, Superflex, and 8T–16T eras compare cleanly with <strong>50</strong> always equal to an
+              average team.
             </p>
           </div>
           <div className="method-card">
             <span className="method-tag">3. FORMULA PRESETS (/100)</span>
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
-              <strong>Balanced:</strong> 80% Reg (xW%, xW Gap, Field Z+%, % PPG Gap) + 20% &quot;Just Win&quot; Playoffs
-              (18 Title + max 2 MOV). <strong>Playoff Monster:</strong> 60% Reg + 40% Playoffs (weighted by playoff wins
-              to guard against 1-game flukes). <strong>Juggernaut:</strong> 45% Field + 35% % PPG Gap + 20% xW%.
+              <strong>Balanced:</strong> 80% Reg Rating + 20 pts for winning the Championship (+5 2nd, +2 3rd).{' '}
+              <strong>Reg Season:</strong> pure 50/50 rating. <strong>Playoff Monster:</strong> 60% Reg + 40% Playoffs
+              (Title + Playoff Scoring Z-Rating). <strong>Juggernaut:</strong> 100% Scoring Z-Rating vs league.
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">4. HALL OF SHAME (WORST EVER)</span>
-            <h4>Mirror Image of Greatest Teams</h4>
+            <span className="method-tag">4. WORST TEAMS (SAME SCALE)</span>
+            <h4>Bottom of the Exact Same 0–100 Rating</h4>
             <p>
-              The <strong>Worst</strong> filter ranks all-time worst seasons out of 100 by combining below-50%{' '}
-              <strong>Expected Win % (30%)</strong>, below-field <strong>PF % + Z-score (25%)</strong>,{' '}
-              <strong>dead-last gaps</strong> below 2nd-to-last in <strong>% PPG (15%)</strong> &amp;{' '}
-              <strong>xW% (15%)</strong>, and actual win rate (15%).
+              No separate arbitrary formula—clicking <strong>Worst</strong> sorts the exact same{' '}
+              <strong>50/50 Regular Season Rating</strong> from lowest to highest (<strong>50</strong> = average,{' '}
+              <strong>~10–25</strong> = all-time disaster, <strong>~80–90</strong> = all-time juggernaut).
             </p>
           </div>
           <div className="method-card">

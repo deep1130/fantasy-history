@@ -201,6 +201,38 @@ h1 em { color: var(--accent-text); font-style: normal; }
   flex-wrap: wrap;
 }
 .board-header h2 { margin: 6px 0 0; font: 600 24px/1.12 var(--display); color: var(--ink); }
+.eyebrow-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.live-week-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font: 500 9.5px var(--mono);
+  letter-spacing: 0.02em;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.live-week-toggle:hover { border-color: rgba(255, 255, 255, 0.25); color: var(--ink-secondary); }
+.live-week-toggle.active {
+  border-color: var(--lucky-border);
+  background: var(--lucky-soft);
+  color: var(--lucky-text);
+}
+.live-toggle-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.live-week-toggle.active .live-toggle-dot {
+  background: var(--live);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+}
 
 .view-tabs {
   display: flex;

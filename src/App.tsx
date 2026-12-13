@@ -90,17 +90,21 @@ export default function App() {
   const [userLeagues, setUserLeagues] = useState<UserLeagueOption[]>([])
   const [resolvedUser, setResolvedUser] = useState('')
   const [recentLeagues, setRecentLeagues] = useState<RecentLeague[]>(readRecent)
+  const [includeLiveWeek, setIncludeLiveWeek] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return new URLSearchParams(window.location.search).get('live') === '1'
+  })
   const abortRef = useRef<AbortController | null>(null)
 
   const analysis: LeagueHistoryAnalysis | null = useMemo(() => {
     if (!rawHistory) return null
-    return analyzeLeagueHistory(rawHistory)
-  }, [rawHistory])
+    return analyzeLeagueHistory(rawHistory, includeLiveWeek)
+  }, [rawHistory, includeLiveWeek])
 
   const rivalries = useMemo(() => {
     if (!rawHistory) return []
-    return computeRivalries(rawHistory)
-  }, [rawHistory])
+    return computeRivalries(rawHistory, includeLiveWeek)
+  }, [rawHistory, includeLiveWeek])
 
   const changeView = (next: View) => {
     setView(next)
@@ -463,14 +467,30 @@ export default function App() {
       <section className="main-board">
         <div className="board-header">
           <div>
-            <p className="eyebrow">
-              {view === 'greatest' && 'ALL-TIME TEAM RANKINGS'}
-              {view === 'champions' && 'YEAR-BY-YEAR CHAMPIONS WALL'}
-              {view === 'careers' && 'FRANCHISE OWNER CAREERS'}
-              {view === 'rivalries' && 'HEAD-TO-HEAD ALL-TIME LEDGER'}
-              {view === 'records' && 'HALL OF FAME & INFAMY'}
-              <span>·</span> {analysis ? `${analysis.seasonSpan}` : 'FANTASY HISTORY'}
-            </p>
+            <div className="eyebrow-row">
+              <p className="eyebrow">
+                {view === 'greatest' && 'ALL-TIME TEAM RANKINGS'}
+                {view === 'champions' && 'YEAR-BY-YEAR CHAMPIONS WALL'}
+                {view === 'careers' && 'FRANCHISE OWNER CAREERS'}
+                {view === 'rivalries' && 'HEAD-TO-HEAD ALL-TIME LEDGER'}
+                {view === 'records' && 'HALL OF FAME & INFAMY'}
+                <span>·</span> {analysis ? `${analysis.seasonSpan}` : 'FANTASY HISTORY'}
+              </p>
+              {rawHistory?.liveWeekInfo && (
+                <button
+                  type="button"
+                  className={`live-week-toggle ${includeLiveWeek ? 'active' : ''}`}
+                  onClick={() => setIncludeLiveWeek((prev) => !prev)}
+                  aria-pressed={includeLiveWeek}
+                  title={`Toggle ${rawHistory.liveWeekInfo.season} Week ${rawHistory.liveWeekInfo.week} live projected points`}
+                >
+                  <span className="live-toggle-dot" />
+                  <span>
+                    {includeLiveWeek ? 'Including' : 'Include'} Wk {rawHistory.liveWeekInfo.week} Proj
+                  </span>
+                </button>
+              )}
+            </div>
             <h2>
               {view === 'greatest' && 'Greatest Teams in League History'}
               {view === 'champions' && 'Championship Timeline'}

@@ -38,12 +38,21 @@ function getAvatar(u?: SleeperUser): string | null {
   return null
 }
 
-function scoreOf(m: { points: number; custom_points?: number | null }): number {
+function scoreOf(
+  m: { points: number; projected_points?: number; custom_points?: number | null },
+  useProjected = false,
+): number {
+  if (useProjected && typeof m.projected_points === 'number' && Number.isFinite(m.projected_points)) {
+    return m.projected_points
+  }
   if (typeof m.custom_points === 'number' && Number.isFinite(m.custom_points)) return m.custom_points
   return Number(m.points) || 0
 }
 
-export function computeRivalries(data: LeagueHistoryData): OwnerRivalryProfile[] {
+export function computeRivalries(
+  data: LeagueHistoryData,
+  includeLiveWeek = false,
+): OwnerRivalryProfile[] {
   const ownerMeta = new Map<string, { name: string; avatar: string | null; latestYear: number }>()
   const pairMap = new Map<
     string,
@@ -114,8 +123,10 @@ export function computeRivalries(data: LeagueHistoryData): OwnerRivalryProfile[]
 
     // Regular season H2H games
     for (let w = 1; w <= s.regularSeasonWeeks; w++) {
+      if (!includeLiveWeek && s.liveWeek != null && w === s.liveWeek) continue
+      const isLiveProj = includeLiveWeek && s.liveWeek != null && w === s.liveWeek
       const ms = s.weeks[w] || []
-      if (!ms.some((m) => scoreOf(m) > 0)) continue
+      if (!ms.some((m) => scoreOf(m, isLiveProj) > 0)) continue
       const byMatchup = new Map<number, typeof ms>()
       for (const m of ms) {
         if (m.matchup_id == null) continue
@@ -129,8 +140,8 @@ export function computeRivalries(data: LeagueHistoryData): OwnerRivalryProfile[]
         const k1 = rosterOwner.get(m1.roster_id)
         const k2 = rosterOwner.get(m2.roster_id)
         if (!k1 || !k2) continue
-        const p1 = scoreOf(m1)
-        const p2 = scoreOf(m2)
+        const p1 = scoreOf(m1, isLiveProj)
+        const p2 = scoreOf(m2, isLiveProj)
         if (p1 === 0 && p2 === 0) continue
         recordGame(k1, k2, p1, p2, s.league.season, false)
         recordGame(k2, k1, p2, p1, s.league.season, false)

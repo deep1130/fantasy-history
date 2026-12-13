@@ -38,7 +38,57 @@ export interface SleeperMatchup {
   roster_id: number
   matchup_id: number | null
   points: number
+  projected_points?: number
   custom_points?: number | null
+  starters?: string[]
+  starters_points?: number[]
+  players_points?: Record<string, number>
+}
+
+interface SleeperProjectionItem {
+  player_id: string
+  team?: string | null
+  stats?: Record<string, number>
+}
+
+interface EspnScoreboard {
+  events?: Array<{
+    competitions?: Array<{
+      competitors?: Array<{ team?: { abbreviation?: string } }>
+      status?: { period?: number; displayClock?: string; type?: { state?: 'pre' | 'in' | 'post' } }
+    }>
+  }>
+}
+
+const ESPN_TO_SLEEPER_TEAM: Record<string, string> = {
+  WSH: 'WAS',
+  JAC: 'JAX',
+  LA: 'LAR',
+}
+
+function normalizeTeam(abbr?: string | null): string | undefined {
+  if (!abbr) return undefined
+  return ESPN_TO_SLEEPER_TEAM[abbr] ?? abbr
+}
+
+function parseClockSeconds(displayClock?: string): number {
+  if (!displayClock) return 900
+  const m = displayClock.trim().match(/^(\d+):(\d{2})$/)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 900
+}
+
+function scoreStatLine(stats: Record<string, number> | undefined, scoring: Record<string, number>): number {
+  if (!stats) return 0
+  let total = 0
+  let matched = false
+  for (const [k, v] of Object.entries(stats)) {
+    if (typeof v === 'number' && Number.isFinite(v) && typeof scoring[k] === 'number') {
+      total += v * scoring[k]
+      matched = true
+    }
+  }
+  if (matched) return Math.max(0, total)
+  return Math.max(0, Number(stats.pts_ppr ?? stats.pts_half_ppr ?? stats.pts_std) || 0)
 }
 
 export interface BracketMatchup {
@@ -77,6 +127,7 @@ export interface RawSeasonPayload {
   playoffWeekStart: number
   regularSeasonWeeks: number
   lastScoredWeek: number
+  liveWeek: number | null
   hasMedian: boolean
 }
 
@@ -84,6 +135,7 @@ export interface LeagueHistoryData {
   latestLeagueId: string
   leagueName: string
   seasons: RawSeasonPayload[] // newest first
+  liveWeekInfo: { season: string; week: number } | null
   lastUpdated: number
 }
 
@@ -210,8 +262,19 @@ async function fetchSingleSeason(
         ? 17
         : fallbackWeek
 
+  const currentNflWeek = Math.min(18, Math.max(1, Number(nflState.week) || 1))
+  const liveWeek =
+    isCurrentSeason &&
+    league.status === 'in_season' &&
+    currentNflWeek > lastScoredWeek &&
+    currentNflWeek <= regularSeasonWeeks
+      ? currentNflWeek
+      : null
+
   const maxWeekToFetch =
-    league.status === 'complete' ? 17 : Math.min(17, Math.max(lastScoredWeek, 1))
+    league.status === 'complete'
+      ? 17
+      : Math.min(17, Math.max(lastScoredWeek, liveWeek ?? 0, 1))
 
   const weekNums = Array.from({ length: maxWeekToFetch }, (_, i) => i + 1)
   const weekResults = await Promise.all(
@@ -229,6 +292,100 @@ async function fetchSingleSeason(
     weeks[r.week] = r.matchups
   }
 
+  // Enrich live in-progress week with projected final points (actual + remaining starter proj weighted by ESPN clock)
+  if (liveWeek != null && weeks[liveWeek]?.length) {
+    try {
+      const season = league.season
+      const scoring = league.scoring_settings || {}
+      const [projItems, weekStats, scoreboard] = await Promise.all([
+        getJson<SleeperProjectionItem[]>(
+          `https://api.sleeper.com/projections/nfl/${season}/${liveWeek}?season_type=regular`,
+          signal,
+        ).catch(catchNonAbort<SleeperProjectionItem[]>([])),
+        getJson<Record<string, Record<string, number>>>(
+          `${SLEEPER_API}/stats/nfl/regular/${season}/${liveWeek}?season_type=regular`,
+          signal,
+        ).catch(catchNonAbort<Record<string, Record<string, number>>>({})),
+        getJson<EspnScoreboard>(
+          `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${liveWeek}&year=${season}`,
+          signal,
+        ).catch(catchNonAbort<EspnScoreboard | null>(null)),
+      ])
+
+      const teamProgress = new Map<string, { state: 'pre' | 'in' | 'post'; progress: number }>()
+      for (const ev of scoreboard?.events || []) {
+        const comp = ev.competitions?.[0]
+        if (!comp) continue
+        const state = comp.status?.type?.state || 'pre'
+        const period = Number(comp.status?.period) || 1
+        const clockSecs = parseClockSeconds(comp.status?.displayClock)
+        let progress = 0
+        if (state === 'post') {
+          progress = 1
+        } else if (state === 'in') {
+          const elapsedInPeriod = Math.max(0, Math.min(900, 900 - clockSecs))
+          const totalElapsed = Math.min(3600, (Math.min(4, period) - 1) * 900 + elapsedInPeriod)
+          progress = Math.max(0, Math.min(1, totalElapsed / 3600))
+        }
+        for (const c of comp.competitors || []) {
+          const abbr = normalizeTeam(c.team?.abbreviation)
+          if (abbr) teamProgress.set(abbr, { state, progress })
+        }
+      }
+
+      const projByPlayer = new Map<string, { team?: string; projPts: number }>()
+      for (const item of projItems) {
+        if (!item?.player_id) continue
+        projByPlayer.set(item.player_id, {
+          team: item.team || undefined,
+          projPts: scoreStatLine(item.stats, scoring),
+        })
+      }
+
+      for (const m of weeks[liveWeek]) {
+        const actualTotal =
+          typeof m.custom_points === 'number' && Number.isFinite(m.custom_points)
+            ? m.custom_points
+            : Number(m.points) || 0
+        const starters = m.starters || []
+        let remainingProj = 0
+
+        for (let idx = 0; idx < starters.length; idx++) {
+          const pid = starters[idx]
+          if (!pid || pid === '0') continue
+          const projInfo = projByPlayer.get(pid)
+          const pregameProj = projInfo?.projPts ?? 0
+          if (pregameProj <= 0) continue
+
+          const st = weekStats[pid]
+          const hasPlayed =
+            st != null &&
+            ((st.gp ?? 0) > 0 ||
+              (st.gms_active ?? 0) > 0 ||
+              (st.tm_off_snp ?? 0) > 0 ||
+              (st.tm_def_snp ?? 0) > 0 ||
+              (st.tm_st_snp ?? 0) > 0)
+          const starterActual = m.players_points?.[pid] ?? m.starters_points?.[idx] ?? 0
+          const gameInfo = projInfo?.team ? teamProgress.get(projInfo.team) : undefined
+
+          if (gameInfo?.state === 'post') {
+            continue
+          } else if (gameInfo?.state === 'in') {
+            remainingProj += pregameProj * (1 - gameInfo.progress)
+          } else if (gameInfo?.state === 'pre') {
+            remainingProj += pregameProj
+          } else if (!hasPlayed && starterActual === 0) {
+            remainingProj += pregameProj
+          }
+        }
+
+        m.projected_points = Math.round((actualTotal + remainingProj) * 100) / 100
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err
+    }
+  }
+
   return {
     league,
     rosters: Array.isArray(rosters) ? rosters : [],
@@ -238,6 +395,7 @@ async function fetchSingleSeason(
     playoffWeekStart,
     regularSeasonWeeks,
     lastScoredWeek,
+    liveWeek: liveWeek != null && weeks[liveWeek]?.length ? liveWeek : null,
     hasMedian,
   }
 }
@@ -300,10 +458,12 @@ export async function loadLeagueHistory(
     seasons.push(...loaded)
   }
 
+  const liveSeason = seasons.find((s) => s.liveWeek != null)
   return {
     latestLeagueId: chain[0].league_id,
     leagueName: chain[0].name,
     seasons,
+    liveWeekInfo: liveSeason ? { season: liveSeason.league.season, week: liveSeason.liveWeek! } : null,
     lastUpdated: Date.now(),
   }
 }

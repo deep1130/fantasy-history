@@ -162,7 +162,13 @@ function getAvatarUrl(user?: SleeperUser): string | null {
   return null
 }
 
-function scoreFromMatchup(m: { points: number; custom_points?: number | null }): number {
+function scoreFromMatchup(
+  m: { points: number; projected_points?: number; custom_points?: number | null },
+  useProjected = false,
+): number {
+  if (useProjected && typeof m.projected_points === 'number' && Number.isFinite(m.projected_points)) {
+    return m.projected_points
+  }
   if (typeof m.custom_points === 'number' && Number.isFinite(m.custom_points)) {
     return m.custom_points
   }
@@ -172,13 +178,19 @@ function scoreFromMatchup(m: { points: number; custom_points?: number | null }):
 function analyzeSeason(
   raw: RawSeasonPayload,
   weeklyExtremes: { highest: WeeklyScoreRecord | null; lowest: WeeklyScoreRecord | null },
+  includeLiveWeek: boolean,
 ): SeasonSummary {
-  const { league, rosters, users, bracket, weeks, playoffWeekStart, regularSeasonWeeks, hasMedian } = raw
+  const { league, rosters, users, bracket, weeks, playoffWeekStart, regularSeasonWeeks, liveWeek, hasMedian } = raw
   const userMap = new Map(users.map((u) => [u.user_id, u]))
 
   const regWeeks = Object.keys(weeks)
     .map(Number)
-    .filter((w) => w >= 1 && w <= regularSeasonWeeks && (weeks[w] || []).some((m) => scoreFromMatchup(m) > 0))
+    .filter((w) => {
+      if (w < 1 || w > regularSeasonWeeks) return false
+      if (!includeLiveWeek && liveWeek != null && w === liveWeek) return false
+      const isLiveProj = includeLiveWeek && liveWeek != null && w === liveWeek
+      return (weeks[w] || []).some((m) => scoreFromMatchup(m, isLiveProj) > 0)
+    })
     .sort((a, b) => a - b)
 
   const nameOfRoster = new Map<number, string>()
@@ -238,10 +250,11 @@ function analyzeSeason(
 
   for (const w of regWeeks) {
     const ms = weeks[w] || []
+    const isLiveProj = includeLiveWeek && liveWeek != null && w === liveWeek
     const scored = ms.map((m) => ({
       rosterId: m.roster_id,
       matchupId: m.matchup_id,
-      pts: scoreFromMatchup(m),
+      pts: scoreFromMatchup(m, isLiveProj),
     }))
     const sorted = [...scored].sort((a, b) => b.pts - a.pts)
     const n = scored.length
@@ -269,7 +282,7 @@ function analyzeSeason(
         else acc.h2hT += 1
       }
 
-      if (item.pts > 0) {
+      if (item.pts > 0 && !isLiveProj) {
         const rec: WeeklyScoreRecord = {
           season: league.season,
           week: w,
@@ -567,14 +580,17 @@ function analyzeSeason(
   }
 }
 
-export function analyzeLeagueHistory(data: LeagueHistoryData): LeagueHistoryAnalysis {
+export function analyzeLeagueHistory(
+  data: LeagueHistoryData,
+  includeLiveWeek = false,
+): LeagueHistoryAnalysis {
   const weeklyExtremes: { highest: WeeklyScoreRecord | null; lowest: WeeklyScoreRecord | null } = {
     highest: null,
     lowest: null,
   }
 
   const seasons = data.seasons
-    .map((s) => analyzeSeason(s, weeklyExtremes))
+    .map((s) => analyzeSeason(s, weeklyExtremes, includeLiveWeek))
     .sort((a, b) => Number(b.season) - Number(a.season))
 
   const allTeams = seasons.flatMap((s) => s.teams)

@@ -452,17 +452,26 @@ function analyzeSeason(
       ? baseArr.reduce((s, t) => s + (t.ppg - avgPpg) ** 2, 0) / baseArr.length
       : 0
   const leaguePpgStdDev = Math.max(avgPpg * 0.05, Math.sqrt(ppgVariance), 1)
-  const byPpg = [...baseArr].sort((a, b) => b.ppg - a.ppg)
-  const byXw = [...baseArr].sort((a, b) => b.xwPct - a.xwPct)
+  const baseWithStrength = baseArr.map((st) => {
+    const pfZScore = (st.ppg - avgPpg) / leaguePpgStdDev
+    const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
+    const scoringRating = Math.max(0, Math.min(100, 50 + pfZScore * 20))
+    const baseReg = 0.5 * xwRating + 0.5 * scoringRating
+    return { ...st, pfZScore, xwRating, scoringRating, baseReg }
+  })
+
+  const byPpg = [...baseWithStrength].sort((a, b) => b.ppg - a.ppg)
+  const byXw = [...baseWithStrength].sort((a, b) => b.xwPct - a.xwPct)
+  const byBaseDesc = [...baseWithStrength].sort((a, b) => b.baseReg - a.baseReg)
+  const byBaseAsc = [...baseWithStrength].sort((a, b) => a.baseReg - b.baseReg)
   const isPendingPlayoffs = league.status !== 'complete' && !champMatch?.w && projectedChampWinner == null
 
-  const teams: SeasonTeamRecord[] = baseArr.map((st) => {
-    const others = baseArr.filter((o) => o.rosterId !== st.rosterId)
+  const teams: SeasonTeamRecord[] = baseWithStrength.map((st) => {
+    const others = baseWithStrength.filter((o) => o.rosterId !== st.rosterId)
     const restAvgPpg = others.length > 0 ? others.reduce((s, o) => s + o.ppg, 0) / others.length : avgPpg
     const restAvgPf = others.length > 0 ? others.reduce((s, o) => s + o.pf, 0) / others.length : st.pf
     const pfOverRest = st.pf - restAvgPf
     const pctOverRest = restAvgPpg > 0 ? (st.ppg / restAvgPpg - 1) * 100 : 0
-    const pfZScore = (st.ppg - avgPpg) / leaguePpgStdDev
 
     const pfRank = byPpg.findIndex((o) => o.rosterId === st.rosterId) + 1
     const xwRank = byXw.findIndex((o) => o.rosterId === st.rosterId) + 1
@@ -490,11 +499,16 @@ function analyzeSeason(
     const lowestWeek = st.weeklyPts.length > 0 ? Math.min(...st.weeklyPts) : 0
     const highestWeek = st.weeklyPts.length > 0 ? Math.max(...st.weeklyPts) : 0
 
-    // 1. Regular Season Rating (0–100, 50 = league average):
-    // Clean 50/50 split of Expected Win % (0–100) and Scoring Z-Rating (50 + 20 * PPG Z-Score)
-    const xwRating = Math.max(0, Math.min(100, st.xwPct * 100))
-    const scoringRating = Math.max(0, Math.min(100, 50 + pfZScore * 20))
-    const regDominanceScore = Number((0.5 * xwRating + 0.5 * scoringRating).toFixed(1))
+    // 1. Regular Season Rating (0–100):
+    // Base = 50% xW% + 50% Scoring Z-Rating, plus half the gap vs the best other team in the season
+    const bestOtherBase =
+      byBaseDesc[0]?.rosterId === st.rosterId
+        ? (byBaseDesc[1]?.baseReg ?? st.baseReg)
+        : (byBaseDesc[0]?.baseReg ?? st.baseReg)
+    const topGap = st.baseReg - bestOtherBase
+    const regDominanceScore = Number(
+      Math.max(0, Math.min(100, st.baseReg + 0.5 * topGap)).toFixed(1),
+    )
 
     // 2. Balanced Overall (0–100) — 80% Regular Season + 20 pts for Title (+5 Runner-Up, +2 3rd)
     const finishPts = st.poFinish === 1 ? 20 : st.poFinish === 2 ? 5 : st.poFinish === 3 ? 2 : 0
@@ -512,10 +526,17 @@ function analyzeSeason(
     const playoffMonsterScore = Number((regDominanceScore * 0.6 + pmFinish + pmPerf).toFixed(1))
 
     // 4. Pure Scoring Juggernaut (0–100) — 100% Scoring Z-Rating vs league
-    const juggernautScore = Number(scoringRating.toFixed(1))
+    const juggernautScore = Number(st.scoringRating.toFixed(1))
 
-    // 5. Worst Team Score — exact same Regular Season 0–100 rating (lower = worse; 50 = avg)
-    const worstTeamScore = regDominanceScore
+    // 5. Worst Team Rating (0–100, lower = worse) — exact mirror: Base + half the gap vs the worst other team
+    const worstOtherBase =
+      byBaseAsc[0]?.rosterId === st.rosterId
+        ? (byBaseAsc[1]?.baseReg ?? st.baseReg)
+        : (byBaseAsc[0]?.baseReg ?? st.baseReg)
+    const bottomGap = st.baseReg - worstOtherBase
+    const worstTeamScore = Number(
+      Math.max(0, Math.min(100, st.baseReg + 0.5 * bottomGap)).toFixed(1),
+    )
 
     return {
       season: league.season,

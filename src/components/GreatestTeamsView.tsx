@@ -85,7 +85,7 @@ export function GreatestTeamsView({ analysis }: Props) {
         if (sortBy === 'xw') return a.expectedWinPct - b.expectedWinPct
         if (sortBy === 'pfGap') return a.ppgGapVsNext - b.ppgGapVsNext
         if (sortBy === 'vsRest') return a.pctOverRest - b.pctOverRest
-        return a.regDominanceScore - b.regDominanceScore || a.expectedWinPct - b.expectedWinPct
+        return a.worstTeamScore - b.worstTeamScore || a.expectedWinPct - b.expectedWinPct
       }
       if (sortBy === 'xw') return b.expectedWinPct - a.expectedWinPct || b.pointsFor - a.pointsFor
       if (sortBy === 'pfGap') return b.ppgGapVsNext - a.ppgGapVsNext || b.pfGapVsNext - a.pfGapVsNext

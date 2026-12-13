@@ -34,13 +34,13 @@ export function MethodologySection() {
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">2. 50/50 REGULAR SEASON RATING (0–100)</span>
-            <h4>50 = League Average · Zero Magic Cutoffs</h4>
+            <span className="method-tag">2. 50/50 DOMINANCE + #1 SEPARATION</span>
+            <h4>Zero Magic Cutoffs · Rewards Being Alone at #1</h4>
             <p>
-              Regular Season Rating is an exact <strong>50/50 split</strong> of <strong>Expected Win % (0–100)</strong>{' '}
-              and <strong>Scoring Z-Rating</strong> (<code>50 + 20 × PPG Z-Score</code>). Both metrics are scale-free,
-              so Standard, PPR, Superflex, and 8T–16T eras compare cleanly with <strong>50</strong> always equal to an
-              average team.
+              Each team starts with a scale-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
+              <strong>50% Scoring Z-Rating</strong> (<code>50 + 20 × PPG Z-Score</code>). Then we add{' '}
+              <strong>half the gap</strong> to the best other team in that season (<code>+0.5 × (Base − #2)</code> for
+              #1; <code>−0.5 × (#1 − Base)</code> for everyone else).
             </p>
           </div>
           <div className="method-card">
@@ -48,17 +48,17 @@ export function MethodologySection() {
             <h4>Balanced · Reg Season · Playoff Monster · Juggernaut</h4>
             <p>
               <strong>Balanced:</strong> 80% Reg Rating + 20 pts for winning the Championship (+5 2nd, +2 3rd).{' '}
-              <strong>Reg Season:</strong> pure 50/50 rating. <strong>Playoff Monster:</strong> 60% Reg + 40% Playoffs
-              (Title + Playoff Scoring Z-Rating). <strong>Juggernaut:</strong> 100% Scoring Z-Rating vs league.
+              <strong>Reg Season:</strong> pure 50/50 + #1 separation. <strong>Playoff Monster:</strong> 60% Reg + 40%
+              Playoffs (Title + Playoff Scoring Z-Rating). <strong>Juggernaut:</strong> 100% Scoring Z-Rating vs league.
             </p>
           </div>
           <div className="method-card">
-            <span className="method-tag">4. WORST TEAMS (SAME SCALE)</span>
-            <h4>Bottom of the Exact Same 0–100 Rating</h4>
+            <span className="method-tag">4. WORST TEAMS (SYMMETRIC MIRROR)</span>
+            <h4>Exact Mirror of Greatest Teams (Lower = Worse)</h4>
             <p>
-              No separate arbitrary formula—clicking <strong>Worst</strong> sorts the exact same{' '}
-              <strong>50/50 Regular Season Rating</strong> from lowest to highest (<strong>50</strong> = average,{' '}
-              <strong>~10–25</strong> = all-time disaster, <strong>~80–90</strong> = all-time juggernaut).
+              Uses the exact same <strong>Base Rating</strong>, plus half the gap vs the{' '}
+              <strong>worst other team</strong> in that season (<code>Base + 0.5 × (Base − Worst Other)</code>). Teams
+              that finish dead last by a wide margin drop to the lowest ratings (<strong>~5–20</strong>).
             </p>
           </div>
           <div className="method-card">

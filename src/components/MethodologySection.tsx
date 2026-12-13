@@ -39,7 +39,7 @@ export function MethodologySection() {
             <p>
               Each team starts with a schedule-free <strong>Base Rating</strong>: <strong>50% Expected Win %</strong> +{' '}
               <strong>50% PPG vs. Trimmed-Mean Baseline</strong> (dropping top/bottom outliers so tankers can&apos;t
-              skew scoring). Then <strong>#1</strong> earns <code>+0.5 × (#1 − #2)</code>, while non-#1 teams use a
+              skew scoring). Then <strong>#1</strong> earns <code>+0.75 × (#1 − #2)</code>, while non-#1 teams use a
               smoothly capped contender gap (max <code>−10</code> pts, eliminating <code>0.0</code> clamping).
             </p>
           </div>

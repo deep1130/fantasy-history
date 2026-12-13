@@ -540,7 +540,7 @@ function analyzeSeason(
         ? (byBaseDesc[1]?.baseReg ?? st.baseReg)
         : (byBaseDesc[0]?.baseReg ?? st.baseReg)
     const topGap = st.baseReg - bestOtherBase
-    const rawGapAdj = topGap >= 0 ? 0.5 * topGap : -10 * Math.tanh(Math.abs(topGap) / 20)
+    const rawGapAdj = topGap >= 0 ? 0.75 * topGap : -10 * Math.tanh(Math.abs(topGap) / 20)
     const contenderGapAdj = Number(rawGapAdj.toFixed(1))
     const regDominanceScore = Number(
       Math.max(0, Math.min(100, st.baseReg + rawGapAdj)).toFixed(1),

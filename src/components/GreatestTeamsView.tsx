@@ -401,9 +401,6 @@ export function GreatestTeamsView({ analysis }: Props) {
                     <span className="m-chip-val">{t.medianWins}-{t.medianLosses}</span>
                   </span>
                 )}
-                <span className="m-record-chip">
-                  <span className="m-chip-lbl">±{fmt(t.scoreStdDev, 0)}/wk</span>
-                </span>
               </div>
 
               <div className="m-card-metrics-grid">

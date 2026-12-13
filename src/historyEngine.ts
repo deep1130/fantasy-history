@@ -533,13 +533,24 @@ function analyzeSeason(
     const juggXw = Math.max(0, Math.min(20, ((st.xwPct - 0.5) / 0.36) * 20))
     const juggernautScore = Number((juggField + juggGap + juggXw).toFixed(1))
 
-    // 5. Hall of Shame / Worst Team Score (/100) — higher = more historically dreadful
+    // 5. Hall of Shame / Worst Team Score (/100) — mirror of Greatest Teams:
+    // Below-50% xW% (30) + Below-Field Z+% (25) + Dead-Last % PPG Gap (15) + Dead-Last xW% Gap (15) + Below-50% Record (15)
     const totGames = st.actualWins + st.actualLosses + st.h2hT
     const actualWinPct = totGames > 0 ? (st.actualWins + 0.5 * st.h2hT) / totGames : 0.5
-    const badXw = Math.max(0, Math.min(40, ((0.5 - st.xwPct) / 0.45) * 40))
-    const badField = Math.max(0, Math.min(40, (-pctOverRest / 35) * 40))
-    const badRec = Math.max(0, Math.min(20, ((0.5 - actualWinPct) / 0.45) * 20))
-    const worstTeamScore = Number((badXw + badField + badRec).toFixed(1))
+    const nTeamsCount = baseArr.length
+    const secondLastPpg = nTeamsCount >= 2 ? byPpg[nTeamsCount - 2].ppg : st.ppg
+    const secondLastXw = nTeamsCount >= 2 ? byXw[nTeamsCount - 2].xwPct : st.xwPct
+    const lastPpgDeficitPct =
+      pfRank === nTeamsCount && restAvgPpg > 0 ? ((secondLastPpg - st.ppg) / restAvgPpg) * 100 : 0
+    const lastXwDeficit = xwRank === nTeamsCount ? (secondLastXw - st.xwPct) * 100 : 0
+
+    const badXw = Math.max(0, Math.min(30, ((0.5 - st.xwPct) / 0.4) * 30))
+    const badFieldNorm = Math.max(0, Math.min(1, 0.5 * (-pctOverRest / 30) + 0.5 * (-pfZScore / 2.25)))
+    const badField = badFieldNorm * 25
+    const badPfGap = lastPpgDeficitPct > 0 ? Math.min(15, (lastPpgDeficitPct / 9.1) * 15) : 0
+    const badXwGap = lastXwDeficit > 0 ? Math.min(15, (lastXwDeficit / 18) * 15) : 0
+    const badRec = Math.max(0, Math.min(15, ((0.5 - actualWinPct) / 0.42) * 15))
+    const worstTeamScore = Number((badXw + badField + badPfGap + badXwGap + badRec).toFixed(1))
 
     return {
       season: league.season,

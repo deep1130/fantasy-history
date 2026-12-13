@@ -54,11 +54,12 @@ export function MethodologySection() {
           </div>
           <div className="method-card">
             <span className="method-tag">4. HALL OF SHAME (WORST EVER)</span>
-            <h4>Biggest Historical Trainwrecks</h4>
+            <h4>Mirror Image of Greatest Teams</h4>
             <p>
-              The <strong>Worst Ever</strong> filter ranks all-time worst seasons out of 100 by combining how far below
-              50% a team finished in <strong>Expected Win % (40%)</strong>, how far below the rest of the league they
-              scored in <strong>PF % (40%)</strong>, and actual win rate (20%).
+              The <strong>Worst</strong> filter ranks all-time worst seasons out of 100 by combining below-50%{' '}
+              <strong>Expected Win % (30%)</strong>, below-field <strong>PF % + Z-score (25%)</strong>,{' '}
+              <strong>dead-last gaps</strong> below 2nd-to-last in <strong>% PPG (15%)</strong> &amp;{' '}
+              <strong>xW% (15%)</strong>, and actual win rate (15%).
             </p>
           </div>
           <div className="method-card">

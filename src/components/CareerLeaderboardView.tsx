@@ -1,0 +1,180 @@
+import { useMemo, useState } from 'react'
+import { ArrowUpDown, Crown } from 'lucide-react'
+import type { LeagueHistoryAnalysis } from '../historyEngine'
+
+type CareerSort = 'titles' | 'xwPct' | 'winPct' | 'ppg' | 'peak' | 'luck'
+
+interface Props {
+  analysis: LeagueHistoryAnalysis
+}
+
+const fmt = (n: number, d = 1) =>
+  n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+
+const fmtSigned = (n: number, d = 1) => `${n >= 0 ? '+' : ''}${fmt(n, d)}`
+
+export function CareerLeaderboardView({ analysis }: Props) {
+  const [sortBy, setSortBy] = useState<CareerSort>('titles')
+
+  const sorted = useMemo(() => {
+    const list = [...analysis.careers]
+    list.sort((a, b) => {
+      switch (sortBy) {
+        case 'xwPct':
+          return b.expectedWinPct - a.expectedWinPct || b.seasonsPlayed - a.seasonsPlayed
+        case 'winPct':
+          return b.winPct - a.winPct || b.totalWins - a.totalWins
+        case 'ppg':
+          return b.careerPpg - a.careerPpg
+        case 'peak':
+          return b.bestTeam.overallDominanceScore - a.bestTeam.overallDominanceScore
+        case 'luck':
+          return b.totalLuckDelta - a.totalLuckDelta
+        case 'titles':
+        default:
+          return (
+            b.championships - a.championships ||
+            b.finalsAppearances - a.finalsAppearances ||
+            b.expectedWinPct - a.expectedWinPct
+          )
+      }
+    })
+    return list
+  }, [analysis.careers, sortBy])
+
+  return (
+    <div className="panel-stack">
+      <div className="table-wrap desktop-only">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>OWNER</th>
+              <th className="num sortable" onClick={() => setSortBy('titles')}>
+                TITLES / FINALS <ArrowUpDown size={11} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('winPct')}>
+                CAREER W-L <ArrowUpDown size={11} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('xwPct')}>
+                CAREER xW% <ArrowUpDown size={11} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('luck')}>
+                CAREER LUCK <ArrowUpDown size={11} />
+              </th>
+              <th className="num sortable" onClick={() => setSortBy('ppg')}>
+                CAREER PPG <ArrowUpDown size={11} />
+              </th>
+              <th className="sortable" onClick={() => setSortBy('peak')}>
+                PEAK SEASON <ArrowUpDown size={11} />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((c, idx) => (
+              <tr key={c.ownerKey}>
+                <td className="rank-cell">
+                  <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
+                </td>
+                <td>
+                  <div className="team-cell">
+                    {c.avatarUrl ? (
+                      <img src={c.avatarUrl} alt="" className="avatar" />
+                    ) : (
+                      <div className="avatar-fallback">{c.ownerName.charAt(0).toUpperCase()}</div>
+                    )}
+                    <div className="team-meta">
+                      <strong>{c.ownerName}</strong>
+                      <span className="team-sub">
+                        {c.seasonsPlayed} {c.seasonsPlayed === 1 ? 'season' : 'seasons'}
+                        {c.regSeasonTitles > 0 ? ` · ${c.regSeasonTitles}× Reg #1` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                <td className="num mono">
+                  <div className="rings-cell">
+                    {c.championships > 0 ? (
+                      <span className="pill champ"><Crown size={10} /> {c.championships}×</span>
+                    ) : (
+                      <span className="muted-text">0</span>
+                    )}
+                    <span className="sub-note">{c.finalsAppearances} Finals · {c.top3Finishes} Top 3</span>
+                  </div>
+                </td>
+                <td className="num mono">
+                  <strong>
+                    {c.totalWins}–{c.totalLosses}
+                    {c.totalTies > 0 ? `–${c.totalTies}` : ''}
+                  </strong>
+                  <span className="sub-note">{fmt(c.winPct * 100, 1)}%</span>
+                </td>
+                <td className="num mono">
+                  <strong>{fmt(c.expectedWinPct * 100, 1)}%</strong>
+                  <span className="sub-note">{fmt(c.totalExpectedWins, 1)} xW</span>
+                </td>
+                <td className="num mono">
+                  <strong className={c.totalLuckDelta >= 1 ? 'pos' : c.totalLuckDelta <= -1 ? 'neg' : ''}>
+                    {fmtSigned(c.totalLuckDelta, 1)}W
+                  </strong>
+                </td>
+                <td className="num mono">
+                  <strong>{fmt(c.careerPpg, 1)}</strong>
+                  <span className="sub-note">{fmt(c.totalPointsFor, 0)} PF</span>
+                </td>
+                <td>
+                  <div className="peak-cell">
+                    <span className="year-tag">{c.bestTeam.season}</span>
+                    <span>{c.bestTeam.teamName}</span>
+                    <strong className="mono accent">({fmt(c.bestTeam.overallDominanceScore, 1)})</strong>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mobile-only mobile-card-list">
+        {sorted.map((c, idx) => (
+          <div key={c.ownerKey} className="m-card">
+            <div className="m-card-top">
+              <div className="m-card-id">
+                <span className={`rank-num ${idx === 0 ? 'gold' : idx < 3 ? 'top' : ''}`}>#{idx + 1}</span>
+                <div className="m-card-names">
+                  <strong>{c.ownerName}</strong>
+                  <span>{c.seasonsPlayed} seasons · {c.finalsAppearances} Finals</span>
+                </div>
+              </div>
+              <div className="m-card-right">
+                {c.championships > 0 ? (
+                  <span className="pill champ"><Crown size={10} /> {c.championships}× Title</span>
+                ) : (
+                  <span className="pill neutral">0 Titles</span>
+                )}
+              </div>
+            </div>
+            <div className="m-card-grid">
+              <div>
+                <span>CAREER W-L</span>
+                <strong>{c.totalWins}–{c.totalLosses} ({fmt(c.winPct * 100, 1)}%)</strong>
+              </div>
+              <div>
+                <span>CAREER xW%</span>
+                <strong>{fmt(c.expectedWinPct * 100, 1)}%</strong>
+              </div>
+              <div>
+                <span>CAREER PPG</span>
+                <strong>{fmt(c.careerPpg, 1)}</strong>
+              </div>
+              <div>
+                <span>PEAK ({c.bestTeam.season})</span>
+                <strong>{fmt(c.bestTeam.overallDominanceScore, 1)} / 100</strong>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

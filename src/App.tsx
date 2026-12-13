@@ -486,7 +486,7 @@ export default function App() {
                 >
                   <span className="live-toggle-dot" />
                   <span>
-                    {includeLiveWeek ? 'Including' : 'Include'} Wk {rawHistory.liveWeekInfo.week} Proj
+                    {includeLiveWeek ? 'Including Current Week' : 'Include Current Week'}
                   </span>
                 </button>
               )}
